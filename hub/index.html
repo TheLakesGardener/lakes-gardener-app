@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Lakes Gardener – Tools</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2e5e3e">
+<link rel="icon" href="../icon-192.png">
+<style>
+/* VOICE: calm, practical front door for a gardening business
+   IDEA: the shed wall – every tool on its own peg, labelled
+   PICTURE: four large tool tiles with simple line icons
+   COLOUR/TYPE: forest green ground for the header, white tiles, leaf-green accent; system sans
+   LAYOUT: header with sign-in; Tools grid; Users; Upgrades (tiers); On the list */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ee,#121614);--card:light-dark(#fff,#1c221e);--ink:light-dark(#18211b,#e6ece7);--muted:light-dark(#5d6a60,#9aa79d);--line:light-dark(#d9e1da,#2c352f);--green:#2e5e3e;--leaf:#6aa84f;--soft:light-dark(#e4eee6,#22362a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+header{background:var(--green);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px 22px}
+header .top{display:flex;align-items:center;gap:12px;max-width:900px;margin:0 auto}
+header img{width:48px;height:48px;border-radius:12px;background:#fff}
+header h1{margin:0;font-size:22px;line-height:1.1;flex:1}header p{margin:2px 0 0;opacity:.85;font-size:14px}
+main{max-width:900px;margin:0 auto;padding:0 16px}
+h2{font-size:18px;margin:26px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+a.tool{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;text-decoration:none;color:inherit;min-height:110px}
+a.tool:hover,a.tool:focus-visible{border-color:var(--green);outline:none;box-shadow:0 0 0 2px #2e5e3e33}
+a.tool svg{flex:none;width:44px;height:44px;border-radius:12px;background:var(--soft);padding:9px;stroke:var(--green);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+a.tool b{display:block;font-size:17px}a.tool span{font-size:14px;color:var(--muted)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--soft);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;padding:10px 14px;min-height:44px;font:600 15px system-ui,sans-serif;cursor:pointer;background:var(--soft);color:var(--ink);text-decoration:none}
+.btn.pri{background:var(--green);color:#fff}header .btn{background:#ffffff22;color:#fff}
+.btn:focus-visible,input:focus-visible{outline:3px solid #9cc7a6}
+.tiers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px}
+.tier{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.tier h3{margin:0 0 4px;font-size:16px}.tier ul{margin:8px 0 0;padding-left:18px;font-size:14px}.tier li{margin:3px 0}
+.tier .price{font-size:13px;color:var(--muted)}
+ul.list{margin:0;padding:0;list-style:none}ul.list li{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}ul.list li:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:7px;flex:none;background:var(--leaf)}.dot.next{background:#c9a227}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.note{font-size:13px;color:var(--muted)}
+.modal{position:fixed;inset:0;background:#0006;display:none;place-items:center;z-index:9;padding:16px}.modal.on{display:grid}
+.box{background:var(--card);border-radius:14px;padding:16px;width:min(440px,100%)}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;z-index:10}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+</style>
+</head>
+<body>
+<header><div class="top"><img src="../icon-192.png" alt=""><div style="flex:1"><h1>The Lakes Gardener</h1><p id="who">Tools for the garden, the office and the drawing board</p></div><button class="btn" id="authBtn" type="button">Sign in</button></div></header>
+<main>
+<h2>Tools</h2>
+<div class="grid" id="tools"></div>
+
+<h2>Users</h2>
+<div class="card" id="users"></div>
+
+<h2>Upgrades</h2>
+<p class="note" style="margin-top:-4px">How the tools group into plans for other gardeners. Prices still to set.</p>
+<div class="tiers" id="tiers"></div>
+
+<h2>On the list</h2>
+<div class="card"><ul class="list" id="todo"></ul></div>
+</main>
+<div class="modal" id="mLogin"><div class="box">
+ <h3 style="margin:0 0 6px">Sign in</h3><p class="note">One sign-in for every tool. Use your Lakes Gardener app email; team members use the email their owner added.</p>
+ <label for="em">Email</label><input id="em" type="email" autocomplete="email">
+ <div class="row"><button class="btn pri" id="sendLink" type="button">Email me a sign-in link</button><button class="btn" data-close type="button">Cancel</button></div>
+ <label for="paste">Using the phone app? Paste the link from the email:</label><input id="paste" placeholder="Paste the sign-in link">
+ <div class="row"><button class="btn" id="pasteOk" type="button">Sign in with pasted link</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+<script src="../site-pack/lib/supabase.js"></script>
+<script>
+{
+const SB_URL='https://vrhxjbureynpkrohbnww.supabase.co',SB_KEY='sb_publishable_1GrmYyopoMB1bNIldUpI4w_wKQfw0_z';
+const MAIN='https://thelakesgardener.github.io/lakes-gardener-app/';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2800)};
+const I={
+ cal:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17h7"/></svg>',
+ map:'<svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/><path d="M11 10l2 2 3-4"/></svg>',
+ plan:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h7v12M10 14h11M15 3v6"/><circle cx="17" cy="17" r="1.6"/></svg>',
+ leaf:'<svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19 13 11"/></svg>'};
+const TOOLS=[
+ {name:'Schedule & invoices',desc:'Clients, visits, repeat work, invoices and receipts.',href:MAIN,icon:'cal',tags:['Core']},
+ {name:'Map Quote',desc:'Trace lawns, beds and hedges on the satellite map and send an estimate.',href:'../map-quote/',icon:'map',tags:['Core','Lawn & treatments']},
+ {name:'Site Pack',desc:'DWG, DXF and PDF plans on site: revisions, pins, measuring, edits, DXF back to the designer.',href:'../site-pack/',icon:'plan',tags:['Design & site','Works offline']},
+ {name:'Garden plants & care',desc:'Photograph a plant, identify it, save it to the client’s garden and get its care plan by month.',href:'../garden/',icon:'leaf',tags:['Plant care','Works offline']}];
+$('tools').innerHTML=TOOLS.map(t=>`<a class="tool" href="${t.href}">${I[t.icon]}<div><b>${esc(t.name)}</b><span>${esc(t.desc)}</span><div class="tags">${t.tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div></div></a>`).join('');
+const TIERS=[
+ {name:'Core',for:'Every gardener',items:['Clients, schedule, visits','Invoices & receipts by email','Team logins (gardeners only see their work)','Map Quote: measure and estimate']},
+ {name:'Lawn & treatments',for:'Lawn care specialists',items:['Quote from the satellite map','Price per m² per treatment','Confirm size on first visit (tolerance)','Seasonal treatment schedules (next)']},
+ {name:'Plant care',for:'Maintenance gardeners',items:['Photo plant ID','Plants saved per client garden','UK care calendar by month','Monthly task list for visits']},
+ {name:'Design & site',for:'Designers & landscapers',items:['DWG/DXF/PDF plans on site, offline','Revisions with superseded warning','Pins, photos, replies between site and office','Measure, edit, export DXF at true coordinates']}];
+$('tiers').innerHTML=TIERS.map(t=>`<div class="tier"><h3>${esc(t.name)}</h3><div class="price">${esc(t.for)}</div><ul>${t.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
+const TODO=[
+ ['done','Site Pack with native DWG, offline, sync between site and office'],
+ ['done','Plant ID and care plans (switches on once the Pl@ntNet key is added)'],
+ ['done','Map Quote (standalone; saving quotes to clients is next)'],
+ ['next','Bulk price changes across repeat customers'],
+ ['next','Seasonal repeat schedules (feeds, treatments in chosen months)'],
+ ['next','Job costing: quoted vs actual hours per client'],
+ ['next','Enquiry auto-reply (coverage areas, rough prices, quote requests)'],
+ ['next','Client portal: approve quotes, revisions and changes'],
+ ['next','Site diary and snag list with sign-off before the final invoice'],
+ ['next','UK plant library with availability checks'],
+ ['next','iPhone App Store version (iPhone users can add the web version to the home screen today)']];
+$('todo').innerHTML=TODO.map(([s,t])=>`<li><span class="dot ${s==='next'?'next':''}"></span><span>${esc(t)}${s==='next'?' <span class="note">· next</span>':''}</span></li>`).join('');
+
+let sb=window.__sbClient||(window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null),sess=null;
+async function users(){
+ if(!sess){$('users').innerHTML=`<p style="margin:0 0 10px">Not signed in on this device. Sign in once and every tool here uses the same login.</p><button class="btn pri" type="button" id="sIn">Sign in</button>`;$('sIn').onclick=()=>$('mLogin').classList.add('on');$('authBtn').textContent='Sign in';return}
+ let role='';try{const {data}=await sb.rpc('crew_context');role=data&&data.role==='gardener'?`Gardener on ${data.businessName||'a team'}`:'Owner'}catch(e){}
+ $('authBtn').textContent='Signed in ✓';$('who').textContent=sess.user.email;
+ $('users').innerHTML=`<p style="margin:0">Signed in as <b>${esc(sess.user.email)}</b>${role?` · ${esc(role)}`:''}</p>
+  <p class="note">Owners see everything. Gardeners see their own work, the drawings and plant records, but not prices or customer settings. Add or remove team members in <a href="${MAIN}">Schedule & invoices</a> → Team.</p>
+  <div class="row"><a class="btn" href="${MAIN}">Manage team</a><button class="btn" type="button" id="sOut">Sign out on this device</button></div>`;
+ $('sOut').onclick=async()=>{await sb.auth.signOut();toast('Signed out')}}
+$('authBtn').onclick=()=>{if(!sess)$('mLogin').classList.add('on')};
+document.addEventListener('click',e=>{if(e.target.dataset.close!==undefined)document.querySelectorAll('.modal').forEach(m=>m.classList.remove('on'))});
+$('sendLink').onclick=async()=>{const em=$('em').value.trim();if(!em||!sb)return toast('Enter your email');const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:false,emailRedirectTo:location.href.split('#')[0]}});toast(error?'Could not send: '+error.message:'Check your email and open the link on this device')};
+$('pasteOk').onclick=async()=>{try{const u=new URL($('paste').value.trim());const tok=u.searchParams.get('token')||u.searchParams.get('token_hash');if(!tok)throw new Error('not a sign-in link');const {error}=await sb.auth.verifyOtp({token_hash:tok,type:u.searchParams.get('type')||'magiclink'});if(error)throw error;document.querySelectorAll('.modal').forEach(m=>m.classList.remove('on'));toast('Signed in')}catch(e){toast('Sign-in failed: '+(e.message||e))}};
+if(sb){sb.auth.getSession().then(({data})=>{sess=data.session;users()});sb.auth.onAuthStateChange((e,s)=>{sess=s;users()})}else users();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>

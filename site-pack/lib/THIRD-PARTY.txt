@@ -1,3 +1,4 @@
 lib/dist and lib/wasm: @mlightcad/libredwg-web 0.9.4 (LibreDWG compiled to WebAssembly), GPL-3.0.
 Source: https://github.com/mlightcad/libredwg-web and https://www.gnu.org/software/libredwg/
 lib/pdfjs: pdf.js 3.11.174 by Mozilla, Apache-2.0 (see lib/pdfjs/LICENSE).
+lib/supabase.js: supabase-js 2.49.4, MIT.

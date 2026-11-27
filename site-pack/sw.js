@@ -1,7 +1,7 @@
 // Site Pack offline worker: keeps the app, the DWG reader and PDF reader on the phone.
 // Drawings, pins and edits live in IndexedDB on the device, so everything opens with no signal.
-const CACHE='sitepack-v1';
-const CORE=['./','./index.html','./manifest.webmanifest','./lib/dwgview.js','./lib/dist/libredwg-web.js','./lib/wasm/libredwg-web.js','./lib/wasm/libredwg-web.wasm',
+const CACHE='sitepack-v2';
+const CORE=['./','./index.html','./manifest.webmanifest','./lib/dwgview.js','./lib/supabase.js','./lib/dist/libredwg-web.js','./lib/wasm/libredwg-web.js','./lib/wasm/libredwg-web.wasm',
  './lib/pdfjs/pdf.min.js','./lib/pdfjs/pdf.worker.min.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('sitepack-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

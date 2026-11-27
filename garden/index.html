@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Garden Plants & Care</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2e5e3e">
+<link rel="icon" href="../icon-192.png">
+<style>
+/* VOICE: friendly field notebook for gardeners
+   IDEA: a client's garden card file – photo, name, where it grows, what to do this month
+   PICTURE: the plant photo and its care calendar strip
+   COLOUR/TYPE: forest green, leaf green accent, white cards; system sans
+   LAYOUT: tabs Identify / Gardens / This month; one calm column */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ee,#121614);--card:light-dark(#fff,#1c221e);--ink:light-dark(#18211b,#e6ece7);--muted:light-dark(#5d6a60,#9aa79d);--line:light-dark(#d9e1da,#2c352f);--green:#2e5e3e;--leaf:#6aa84f;--soft:light-dark(#e4eee6,#22362a);--warn:#b8700f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--green);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header a{color:#fff;text-decoration:none;font-size:20px;font-weight:700}header h1{font-size:17px;margin:0;flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:10px 14px;min-height:44px;font:600 15px system-ui,sans-serif;cursor:pointer;background:var(--soft);color:var(--ink)}
+.btn.pri{background:var(--green);color:#fff}header .btn{background:#ffffff22;color:#fff;min-height:38px}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9cc7a6}
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.tabs button{flex:1;border:0;background:none;padding:13px 4px;font:600 15px system-ui,sans-serif;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}
+.tabs button.on{color:var(--green);border-bottom-color:var(--green)}
+main{max-width:760px;margin:0 auto;padding:14px}
+.view{display:none}.view.on{display:block}
+label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.shots img{width:84px;height:84px;object-fit:cover;border-radius:10px}
+.res{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;margin-top:8px;cursor:pointer;background:var(--card)}
+.res.sel{border-color:var(--green);box-shadow:0 0 0 2px #2e5e3e44}
+.score{font-weight:700;color:var(--green);min-width:46px;text-align:right}
+.note{font-size:13px;color:var(--muted)}
+.plant{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start;border-top:1px solid var(--line);padding:12px 0}
+.plant img,.ph{width:72px;height:72px;border-radius:10px;object-fit:cover;background:var(--soft);display:grid;place-items:center;font-size:28px}
+.bot{font-style:italic;font-weight:600}
+.months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;margin:8px 0 4px}
+.months span{font-size:10px;text-align:center;padding:3px 0;border-radius:4px;background:var(--soft);color:var(--muted)}
+.months span.on{background:var(--leaf);color:#fff;font-weight:700}
+ul.tasks{margin:6px 0 0;padding-left:18px}ul.tasks li{margin:3px 0}
+.task{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.task b{min-width:0}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--soft);white-space:nowrap}
+.empty{color:var(--muted);text-align:center;padding:30px 10px}
+.modal{position:fixed;inset:0;background:#0006;display:none;place-items:center;z-index:9;padding:16px}.modal.on{display:grid}
+.box{background:var(--card);border-radius:14px;padding:16px;width:min(440px,100%)}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;z-index:10;max-width:90vw}
+.credit{font-size:12px;color:var(--muted);text-align:center;margin:18px 0}
+</style>
+</head>
+<body>
+<header><a href="../hub/" title="All tools">☰</a><h1>Garden plants & care</h1><button class="btn" id="authBtn" type="button">Sign in</button></header>
+<nav class="tabs"><button class="on" data-tab="id">Identify</button><button data-tab="gardens">Gardens</button><button data-tab="month">This month</button></nav>
+<main>
+<section class="view on" id="v-id">
+ <div class="card">
+  <label for="cust">Client's garden</label>
+  <select id="cust"><option value="">Choose a client…</option></select>
+  <input id="custOther" placeholder="Client name" hidden style="margin-top:8px">
+  <label for="photo">Photos of the plant (leaf and flower if you can)</label>
+  <input id="photo" type="file" accept="image/*" capture="environment" multiple>
+  <div class="shots" id="shots"></div>
+  <label for="organ">Main part shown</label>
+  <select id="organ"><option value="auto">Let it decide</option><option value="leaf">Leaf</option><option value="flower">Flower</option><option value="fruit">Fruit / berries</option><option value="bark">Bark</option></select>
+  <div class="row"><button class="btn pri" id="idBtn" type="button">Identify plant</button><button class="btn" id="manualBtn" type="button">I know what it is</button></div>
+ </div>
+ <div id="results"></div>
+ <div class="card" id="saveCard" hidden>
+  <div class="bot" id="pickName"></div><div class="note" id="pickCommon"></div>
+  <label for="manualName" id="manualLbl" hidden>Botanical name (e.g. Hydrangea macrophylla)</label><input id="manualName" hidden placeholder="Genus species 'Cultivar'">
+  <label for="ptype">Plant type (sets the care plan)</label><select id="ptype"></select>
+  <label for="where">Where in the garden</label><input id="where" placeholder="e.g. Front border, left of the gate">
+  <label for="pnotes">Notes</label><input id="pnotes" placeholder="e.g. Client loves the scent – keep it">
+  <div id="carePreview"></div>
+  <div class="row"><button class="btn pri" id="saveBtn" type="button">Save to this garden</button></div>
+ </div>
+</section>
+<section class="view" id="v-gardens"><input id="find" placeholder="Search clients or plants"><div id="gardens" style="margin-top:12px"></div></section>
+<section class="view" id="v-month">
+ <div class="row" style="margin-top:0"><select id="mon" style="flex:1"></select><button class="btn" id="copyMonth" type="button">Copy list</button></div>
+ <div id="monthList" style="margin-top:12px"></div>
+</section>
+<p class="credit">Plant identification is based on the Pl@ntNet recognition API, regularly updated and accessible through my.plantnet.org. Care plans: The Lakes Gardener.</p>
+</main>
+<div class="modal" id="mLogin"><div class="box">
+ <h3 style="margin:0 0 6px">Sign in</h3><p class="note">Use your Lakes Gardener app email. Team members use the email their owner added.</p>
+ <label for="em">Email</label><input id="em" type="email" autocomplete="email">
+ <div class="row"><button class="btn pri" id="sendLink" type="button">Email me a sign-in link</button><button class="btn" data-close type="button">Cancel</button></div>
+ <label for="paste">Using the phone app? Paste the link from the email:</label><input id="paste" placeholder="Paste the sign-in link">
+ <div class="row"><button class="btn" id="pasteOk" type="button">Sign in with pasted link</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+<script src="../site-pack/lib/supabase.js"></script>
+<script src="care.js"></script>
+<script>
+{
+const SB_URL='https://vrhxjbureynpkrohbnww.supabase.co',SB_KEY='sb_publishable_1GrmYyopoMB1bNIldUpI4w_wKQfw0_z';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2800)};
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Phone storage is full – some photos may not be kept offline')}}};
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let sb=window.__sbClient||(window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null);
+let sess=null,plants=LS.get('gp_cache',[]),queue=LS.get('gp_queue',[]),customers=LS.get('gp_customers',[]),shots=[],picked=null;
+
+// ---------- tabs
+document.querySelector('.tabs').onclick=e=>{const t=e.target.dataset.tab;if(!t)return;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));render()};
+
+// ---------- sign in (same login as the main app and Site Pack)
+function authUI(){$('authBtn').textContent=sess?'Signed in ✓':'Sign in';$('authBtn').title=sess?sess.user.email:''}
+$('authBtn').onclick=()=>{if(!sess)$('mLogin').classList.add('on')};
+document.addEventListener('click',e=>{if(e.target.dataset.close!==undefined)document.querySelectorAll('.modal').forEach(m=>m.classList.remove('on'))});
+$('sendLink').onclick=async()=>{const em=$('em').value.trim();if(!em||!sb)return toast('Enter your email');const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:false,emailRedirectTo:location.href.split('#')[0]}});toast(error?'Could not send: '+error.message:'Check your email and open the link on this device')};
+$('pasteOk').onclick=async()=>{try{const u=new URL($('paste').value.trim());const tok=u.searchParams.get('token')||u.searchParams.get('token_hash');if(!tok)throw new Error('not a sign-in link');const {error}=await sb.auth.verifyOtp({token_hash:tok,type:u.searchParams.get('type')||'magiclink'});if(error)throw error;document.querySelectorAll('.modal').forEach(m=>m.classList.remove('on'));toast('Signed in')}catch(e){toast('Sign-in failed: '+(e.message||e))}};
+
+// ---------- clients
+function custUI(){const v=$('cust').value;$('cust').innerHTML='<option value="">Choose a client…</option>'+customers.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.address?' – '+esc(c.address.split(',')[0]):''}</option>`).join('')+'<option value="__other">Someone else…</option>';$('cust').value=v}
+$('cust').onchange=()=>{$('custOther').hidden=$('cust').value!=='__other'};
+async function loadCustomers(){if(!sb||!sess||!navigator.onLine)return;const {data,error}=await sb.rpc('garden_customers');if(!error&&data){customers=data;LS.set('gp_customers',customers);custUI()}}
+const custName=id=>(customers.find(c=>c.id===id)||{}).name||'';
+
+// ---------- photos (resized on the phone before sending)
+function shrink(file,max){return new Promise(res=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.82))};im.onerror=()=>res(null);im.src=u})}
+$('photo').onchange=async e=>{shots=[];for(const f of [...e.target.files].slice(0,3)){const d=await shrink(f,1280);if(d)shots.push(d)}$('shots').innerHTML=shots.map(s=>`<img src="${s}" alt="Plant photo">`).join('')};
+
+// ---------- identify
+const typeOpts=()=>Object.entries(CARE.TYPES).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join('');
+$('ptype').innerHTML=typeOpts();
+function careHTML(genus,type){const c=CARE.careFor(genus,type);return `<div class="note" style="margin-top:12px">Care plan (${esc(c.typeLabel)}${CARE.GENUS[genus]?', with '+esc(genus)+' specifics':''})</div><ul class="tasks">${c.tasks.map(t=>`<li><span class="chip">${t.months.map(m=>MON[m-1]).join(', ')}</span> ${esc(t.task)}</li>`).join('')}</ul>`}
+function pick(p){picked=p;$('saveCard').hidden=false;$('pickName').textContent=p.name||'';$('pickCommon').textContent=(p.common||[]).join(', ')+(p.family?` · ${p.family}`:'');
+ $('manualLbl').hidden=$('manualName').hidden=!p.manual;const g=CARE.GENUS[p.genus];$('ptype').value=g?g[0]:'shrub';$('carePreview').innerHTML=careHTML(p.genus,$('ptype').value);$('saveCard').scrollIntoView({behavior:'smooth',block:'start'})}
+$('ptype').onchange=()=>{if(picked)$('carePreview').innerHTML=careHTML(picked.genus,$('ptype').value)};
+$('manualName').oninput=e=>{if(!picked)return;picked.name=e.target.value.trim();picked.genus=(picked.name.split(/\s+/)[0]||'').replace(/^\w/,c=>c.toUpperCase());$('pickName').textContent=picked.name;const g=CARE.GENUS[picked.genus];if(g)$('ptype').value=g[0];$('carePreview').innerHTML=careHTML(picked.genus,$('ptype').value)};
+$('manualBtn').onclick=()=>{$('results').innerHTML='';pick({manual:true,name:'',genus:'',common:[]});$('manualName').focus()};
+$('idBtn').onclick=async()=>{if(!shots.length)return toast('Take or choose a photo first');if(!navigator.onLine)return toast('Plant ID needs signal – save it with “I know what it is” or try again later');if(!sess)return $('mLogin').classList.add('on');
+ $('idBtn').disabled=true;$('results').innerHTML='<div class="empty">Identifying…</div>';
+ try{const {data,error}=await sb.functions.invoke('plant-id',{body:{images:shots,organs:shots.map(()=>$('organ').value)}});
+  if(error){let msg=error.message;try{const j=await error.context.json();msg=j.message||j.error||msg}catch(e){}throw new Error(msg)}
+  const R=data.results||[];if(!R.length){$('results').innerHTML='<div class="card empty">No confident match. Try a closer photo of a leaf or flower, or use “I know what it is”.</div>';return}
+  $('results').innerHTML='<div class="note">Tap the right match:</div>'+R.map((r,i)=>`<div class="res" data-i="${i}"><div style="flex:1"><div class="bot">${esc(r.name)}</div><div class="note">${esc((r.common||[]).join(', '))}</div></div><div class="score">${r.score}%</div></div>`).join('');
+  $('results').onclick=e=>{const el=e.target.closest('.res');if(!el)return;document.querySelectorAll('.res').forEach(x=>x.classList.toggle('sel',x===el));pick({...R[+el.dataset.i],score:R[+el.dataset.i].score})}}
+ catch(e){$('results').innerHTML=`<div class="card empty">${esc(e.message||'Could not identify')}</div>`}
+ finally{$('idBtn').disabled=false}};
+
+// ---------- save + sync (works offline, sends when back in signal)
+$('saveBtn').onclick=async()=>{if(!picked||!picked.name)return toast('Choose a match or type the plant name');
+ const cid=$('cust').value;if(!cid)return toast('Choose the client first');
+ const name=cid==='__other'?$('custOther').value.trim():custName(cid);if(!name)return toast('Type the client name');
+ const p={id:'gp'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),customerId:cid==='__other'?'name:'+name.toLowerCase():cid,customerName:name,name:picked.name,common:picked.common||[],genus:picked.genus||'',family:picked.family||'',score:picked.score??null,
+  type:$('ptype').value,location:$('where').value.trim(),notes:$('pnotes').value.trim(),photo:shots[0]?await shrinkData(shots[0],480):null,added:new Date().toISOString(),by:sess?(sess.user.email||'').split('@')[0]:'site'};
+ plants.unshift(p);LS.set('gp_cache',plants);queue.push({op:'up',p});LS.set('gp_queue',queue);
+ picked=null;shots=[];$('saveCard').hidden=true;$('results').innerHTML='';$('shots').innerHTML='';$('photo').value='';$('where').value='';$('pnotes').value='';
+ toast(`Saved to ${name}'s garden`);flush()};
+function shrinkData(d,max){return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.78))};im.onerror=()=>res(null);im.src=d})}
+async function flush(){if(!sb||!sess||!navigator.onLine||!queue.length)return;
+ while(queue.length){const q=queue[0];const row=q.op==='up'?{id:q.p.id,customer_id:q.p.customerId,data:q.p,deleted:false,updated_by:q.p.by}:{id:q.id,data:{},deleted:true};
+  const {error}=await sb.from('garden_plants').upsert(row,{onConflict:'owner_id,id'});if(error){console.warn(error);return}queue.shift();LS.set('gp_queue',queue)}}
+async function pull(){if(!sb||!sess||!navigator.onLine)return;await flush();
+ const {data,error}=await sb.from('garden_plants').select('id,data,deleted').order('updated_at',{ascending:false}).limit(5000);if(error)return;
+ const pend=new Set(queue.map(q=>q.op==='up'?q.p.id:q.id));const local=plants.filter(p=>pend.has(p.id));
+ plants=local.concat(data.filter(r=>!r.deleted&&!pend.has(r.id)).map(r=>r.data));LS.set('gp_cache',plants);render()}
+function del(id){if(!confirmDel(id))return;plants=plants.filter(p=>p.id!==id);LS.set('gp_cache',plants);queue=queue.filter(q=>!(q.op==='up'&&q.p.id===id));queue.push({op:'del',id});LS.set('gp_queue',queue);render();flush()}
+let delArm=null;function confirmDel(id){if(delArm===id)return true;delArm=id;toast('Tap Remove again to confirm');setTimeout(()=>{if(delArm===id)delArm=null},3000);return false}
+
+// ---------- views
+function plantHTML(p,full){const c=CARE.careFor(p.genus,p.type);const now=new Date().getMonth()+1;const act=new Set(c.tasks.flatMap(t=>t.months));
+ return `<div class="plant">${p.photo?`<img src="${p.photo}" alt="">`:'<div class="ph">🌿</div>'}<div><div class="bot">${esc(p.name)}</div><div class="note">${esc((p.common||[])[0]||c.typeLabel)}${p.location?' · '+esc(p.location):''}</div>
+ <div class="months">${MON.map((m,i)=>`<span class="${act.has(i+1)?'on':''}" title="${m}">${m[0]}</span>`).join('')}</div>
+ ${full?`<details><summary class="note">Care plan</summary><ul class="tasks">${c.tasks.map(t=>`<li${t.months.includes(now)?' style="font-weight:600"':''}><span class="chip">${t.months.map(m=>MON[m-1]).join(', ')}</span> ${esc(t.task)}</li>`).join('')}</ul>${p.notes?`<p class="note">Note: ${esc(p.notes)}</p>`:''}<div class="row"><button class="btn" type="button" data-del="${esc(p.id)}">Remove</button></div></details>`:''}</div></div>`}
+function render(){
+ const f=($('find').value||'').toLowerCase();const by={};plants.filter(p=>!f||(p.customerName+' '+p.name+' '+(p.common||[]).join(' ')).toLowerCase().includes(f)).forEach(p=>(by[p.customerName]=by[p.customerName]||[]).push(p));
+ const names=Object.keys(by).sort();
+ $('gardens').innerHTML=names.length?names.map(n=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(n)}</b><span class="chip">${by[n].length} plant${by[n].length>1?'s':''}</span></div>${by[n].map(p=>plantHTML(p,true)).join('')}</div>`).join(''):'<div class="empty">No plants recorded yet. Use <b>Identify</b> on your next visit.</div>';
+ const m=+$('mon').value;const tasks={};plants.forEach(p=>{CARE.careFor(p.genus,p.type).tasks.filter(t=>t.months.includes(m)).forEach(t=>{(tasks[p.customerName]=tasks[p.customerName]||[]).push({p,t})})});
+ const tn=Object.keys(tasks).sort();
+ $('monthList').innerHTML=tn.length?tn.map(n=>`<div class="card"><b>${esc(n)}</b>${tasks[n].map(({p,t})=>`<div class="task"><div style="flex:1"><span class="bot">${esc(p.name)}</span>${p.location?` <span class="note">(${esc(p.location)})</span>`:''}<br>${esc(t.task)}</div></div>`).join('')}</div>`).join(''):`<div class="empty">Nothing due in ${MON[m-1]} for the plants recorded so far.</div>`;
+ window.__monthText=tn.map(n=>`${n}\n`+tasks[n].map(({p,t})=>`- ${p.name}${p.location?' ('+p.location+')':''}: ${t.task}`).join('\n')).join('\n\n');
+}
+$('gardens').onclick=e=>{if(e.target.dataset.del)del(e.target.dataset.del)};
+$('find').oninput=render;
+$('mon').innerHTML=MON.map((m,i)=>`<option value="${i+1}">${['January','February','March','April','May','June','July','August','September','October','November','December'][i]}</option>`).join('');$('mon').value=new Date().getMonth()+1;$('mon').onchange=render;
+$('copyMonth').onclick=async()=>{try{await navigator.clipboard.writeText(`Garden care – ${$('mon').selectedOptions[0].text}\n\n`+(window.__monthText||''));toast('Copied – paste into visit notes or a client message')}catch(e){toast('Copy not allowed here')}};
+
+// ---------- start
+custUI();render();
+if(sb){sb.auth.getSession().then(({data})=>{sess=data.session;authUI();if(sess){loadCustomers();pull()}});sb.auth.onAuthStateChange((e,s)=>{sess=s;authUI();if(s){loadCustomers();pull()}})}
+addEventListener('online',()=>pull());
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.__gp={get plants(){return plants},get queue(){return queue}};
+}
+</script>
+</body>
+</html>

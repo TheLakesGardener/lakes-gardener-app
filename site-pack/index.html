@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Site Pack Viewer</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2e5e3e">
@@ -19,8 +19,8 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%}
-body{font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--green);color:#fff}
+body{padding-bottom:env(safe-area-inset-bottom);font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));background:var(--green);color:#fff}
 header h1{font-size:16px;margin:0 8px 0 0}
 select,input,textarea{font:16px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
 header select{width:auto;max-width:44vw;border:0}
@@ -69,12 +69,13 @@ aside h2{font-size:15px;margin:14px 0 8px}
 </head>
 <body>
 <header>
- <h1>Site Pack</h1>
+ <a href="../hub/" style="color:#fff;text-decoration:none;font-weight:700;font-size:18px" title="All tools">☰</a><h1>Site Pack</h1>
  <select id="sheetSel" aria-label="Drawing"></select>
  <label class="btn" for="fileIn">Upload drawing</label>
  <input id="fileIn" type="file" accept=".pdf,.dxf,.dwg,image/*" hidden>
  <button class="btn" id="copyBtn" type="button">Copy pin report</button>
  <button class="btn" id="dxfBtn" type="button">Export DXF</button>
+ <button class="btn" id="syncBtn" type="button">Sign in to sync</button>
  <span class="status" id="netStatus"></span>
 </header>
 <div class="revbar" id="revbar" hidden></div>
@@ -141,11 +142,21 @@ aside h2{font-size:15px;margin:14px 0 8px}
  <label class="note" for="txtH">Text height (metres on the ground)</label><select id="txtH"><option value="0.25">0.25 m</option><option value="0.5" selected>0.5 m</option><option value="1">1 m</option><option value="2">2 m</option></select>
  <div class="row"><button class="btn pri" id="txtOk" type="button">Place text</button><button class="btn" data-close type="button">Cancel</button></div>
 </div></div>
+<div class="modal" id="mLogin"><div class="box">
+ <h3>Sign in to sync</h3>
+ <p class="note">Use the same email as The Lakes Gardener app. Team members use the email their owner added. Drawings, pins and edits then sync between site, office and designer.</p>
+ <label class="note" for="loginEmail">Email</label><input id="loginEmail" type="email" inputmode="email" autocomplete="email">
+ <div class="row"><button class="btn pri" id="loginOk" type="button">Email me a sign-in link</button><button class="btn" data-close type="button">Cancel</button></div>
+ <label class="note" for="loginPaste" style="margin-top:14px">Using the phone app? Long-press the link in the email, copy it, and paste it here:</label>
+ <input id="loginPaste" placeholder="Paste the sign-in link">
+ <div class="row"><button class="btn" id="pasteOk" type="button">Sign in with pasted link</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdfjs/pdf.worker.min.js"></script>
 <script src="lib/dwgview.js"></script>
+<script src="lib/supabase.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -158,7 +169,7 @@ const fmtA=a=>a.toFixed(a<10?2:1)+' m²';
 let db=null,mem={};
 function idb(){return new Promise(res=>{try{const r=indexedDB.open('sitepack',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
 const put=(k,v)=>{mem[k]=v;if(!db)return;try{db.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch(e){}};
-const get=k=>new Promise(res=>{if(!db)return res(mem[k]);try{const r=db.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(mem[k])}catch(e){res(mem[k])}});
+const get=k=>new Promise(res=>{if(!db)return res(mem[k]);try{const r=db.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=()=>res(r.result===undefined?mem[k]:r.result);r.onerror=()=>res(mem[k])}catch(e){res(mem[k])}});
 
 // ---------- state ----------
 let sheets=[];          // [{id,name,revs:[{id,rev,date,file,kind,ppm,marks:{pins,lines,meas}}]}]
@@ -167,7 +178,7 @@ const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
 const sheet=()=>sheets.find(s=>s.id===cur.sheet);
 const rev=()=>sheet()?.revs.find(r=>r.id===cur.rev);
 const latest=s=>s.revs[s.revs.length-1];
-const save=()=>put('sheets',sheets);
+const save=()=>{put('sheets',sheets);if(window.__spSync)window.__spSync(2500)};
 
 // ---------- loading files to an image ----------
 async function pdfToBlob(buf){
@@ -265,11 +276,12 @@ $('upOk').onclick=async()=>{const f=pending;if(!f)return;$('upOk').disabled=true
 
 // ---------- open / render ----------
 async function open(sid,rid){cur={sheet:sid,rev:rid};temp=[];selPin=null;
- const blob=await get('img_'+rid);img=null;const r0=rev();
- if(blob&&(r0.kind==='dwg'||r0.kind==='dxf')){$('busy').hidden=false;
+ let blob=await get('img_'+rid);img=null;const r0=rev();
+ if(!blob&&r0&&r0.remote&&!vecCache[rid]&&!(await get('vec_'+rid))&&window.__spFetchFile){$('busy').hidden=false;blob=await window.__spFetchFile(r0).catch(()=>null);$('busy').hidden=true;if(!blob)toast(navigator.onLine?'Could not download this drawing':'This drawing has not been downloaded to this phone yet')}
+ if(r0&&(r0.kind==='dwg'||r0.kind==='dxf')){$('busy').hidden=false;
   try{let vec=vecCache[rid];
    if(!vec){const d=await get('vec_'+rid);if(d&&d.format==='sitepack-vector-1'){vec=DWGV.build(d);vecCache[rid]=vec}}
-   if(!vec){vec=await openVector(blob,r0.kind,r0.unitOpt,rid);put('vec_'+rid,vec.data)}
+   if(!vec){if(!blob)throw new Error('drawing file not on this device yet');vec=await openVector(blob,r0.kind,r0.unitOpt,rid);put('vec_'+rid,vec.data)}
    img={width:vec.w,height:vec.h,vec}}catch(e){toast('Could not open drawing: '+e.message)}
   $('busy').hidden=true}
  else if(blob){img=await createImageBitmap(blob).catch(()=>null)}
@@ -456,6 +468,88 @@ $('dxfBtn').onclick=()=>{const s=sheet(),r=rev();if(!s)return toast('Open a draw
  toast(img&&img.vec?'DXF saved – it lines up exactly on the original drawing':'DXF saved')};
 window.__buildDXF=buildDXF;
 
+// ---------- sync between site, office and designer (Supabase) ----------
+{
+const SB_URL='https://vrhxjbureynpkrohbnww.supabase.co',SB_KEY='sb_publishable_1GrmYyopoMB1bNIldUpI4w_wKQfw0_z';
+let sb=window.__sbClient||null,sess=null,owner=null,busy=false,timer=null,state='';
+const hsh=s=>{let a=5381,b=52711;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=(a*33)^c;b=(b*33)^c}return ((a>>>0).toString(36)+(b>>>0).toString(36))};
+const me=()=>sess&&sess.user?(sess.user.email||'').split('@')[0]:'';
+function status(t){state=t;const b=$('syncBtn');b.textContent=sess?(t||'Synced'):'Sign in to sync';b.title=sess?('Signed in as '+(sess.user.email||'')):''}
+function localItems(){const out=new Map();
+ sheets.forEach(s=>s.revs.forEach(r=>{const M=r.marks;
+  (M.pins||[]).forEach(p=>out.set(p.id,{id:p.id,rev:r.id,kind:'pin',data:p}));
+  (M.cad||[]).forEach(c=>out.set(c.id,{id:c.id,rev:r.id,kind:'cad',data:c}));
+  (M.meas||[]).forEach(m=>{const id='m'+hsh(r.id+JSON.stringify(m));out.set(id,{id,rev:r.id,kind:'meas',data:m})});
+  (M.lines||[]).forEach(l=>{const id='l'+hsh(r.id+JSON.stringify(l));out.set(id,{id,rev:r.id,kind:'line',data:l})})}));return out}
+const findRev=id=>{for(const s of sheets)for(const r of s.revs)if(r.id===id)return [s,r];return [null,null]};
+const revMeta=r=>({rev:r.rev,date:r.date,file:r.file,kind:r.kind,unitOpt:r.unitOpt||'',ppm:r.ppm??null});
+async function pageAll(q){let out=[],from=0;for(;;){const {data,error}=await q().range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
+async function sync(){
+ if(!sb||!sess||!navigator.onLine||busy)return;busy=true;status('Syncing…');
+ try{
+  if(!owner){const {data,error}=await sb.rpc('sp_owner');if(error)throw error;if(!data)throw new Error('this email is not set up in The Lakes Gardener app');owner=data}
+  const pushed=(await get('sp_pushed'))||{};const by=me();
+  // ---- push sheets + revisions (uploading drawing files once)
+  const sRows=[],rRows=[];
+  for(const s of sheets){const d={name:s.name};const k='s:'+s.id,hv=hsh(JSON.stringify(d));if(pushed[k]!==hv)sRows.push({id:s.id,data:d,updated_by:by,_k:k,_h:hv});
+   for(const r of s.revs){const d2=revMeta(r);
+    if(!r.remote){const blob=await get('img_'+r.id);if(blob){const ext=(r.kind==='pdf')?'png':(r.file.split('.').pop()||'bin').toLowerCase();const path=`${owner}/${r.id}/drawing.${ext}`;
+      const {error}=await sb.storage.from('site-pack').upload(path,blob,{upsert:true,contentType:blob.type||'application/octet-stream'});if(error)throw error;r.remote=path;await put('sheets',sheets)}}
+    const k2='r:'+r.id,h2=hsh(JSON.stringify(d2)+r.remote);if(pushed[k2]!==h2)rRows.push({id:r.id,sheet_id:s.id,data:d2,file_path:r.remote||null,updated_by:by,_k:k2,_h:h2})}}
+  const up=async(tbl,rows)=>{for(let i=0;i<rows.length;i+=200){const part=rows.slice(i,i+200);const {error}=await sb.from(tbl).upsert(part.map(({_k,_h,...x})=>x),{onConflict:'owner_id,id'});if(error)throw error;part.forEach(x=>pushed[x._k]=x._h)}};
+  await up('sp_sheets',sRows);await up('sp_revisions',rRows);
+  // ---- push items (changed ones) and deletions
+  const L=localItems(),iRows=[];
+  L.forEach(it=>{const k='i:'+it.id,hv=hsh(JSON.stringify(it.data));if(!pushed[k]||pushed[k].h!==hv)iRows.push({id:it.id,rev_id:it.rev,kind:it.kind,data:it.data,deleted:false,updated_by:by,_k:k,_h:{h:hv,rev:it.rev,kind:it.kind}})});
+  Object.keys(pushed).filter(k=>k.startsWith('i:')&&!L.has(k.slice(2))).forEach(k=>{const v=pushed[k];iRows.push({id:k.slice(2),rev_id:v.rev,kind:v.kind,data:{},deleted:true,updated_by:by,_k:k,_h:null})});
+  await up('sp_items',iRows);Object.keys(pushed).forEach(k=>{if(pushed[k]===null)delete pushed[k]});
+  // ---- pull everything changed since last time
+  const since=(await get('sp_since'))||'1970-01-01T00:00:00Z';let max=since,changed=false;
+  const q=t=>()=>sb.from(t).select('*').gt('updated_at',since).order('updated_at',{ascending:true});
+  const [S,Rv,I]=[await pageAll(q('sp_sheets')),await pageAll(q('sp_revisions')),await pageAll(q('sp_items'))];
+  [S,Rv,I].forEach(a=>a.forEach(x=>{if(x.updated_at>max)max=x.updated_at}));
+  S.forEach(x=>{let s=sheets.find(y=>y.id===x.id);if(x.deleted)return;if(!s){s={id:x.id,name:x.data.name||'Drawing',revs:[]};sheets.push(s);changed=true}else if(s.name!==x.data.name&&x.data.name){s.name=x.data.name;changed=true}pushed['s:'+x.id]=hsh(JSON.stringify({name:s.name}))});
+  Rv.forEach(x=>{if(x.deleted)return;let s=sheets.find(y=>y.id===x.sheet_id);if(!s){s={id:x.sheet_id,name:'Drawing',revs:[]};sheets.push(s)}
+   let r=s.revs.find(y=>y.id===x.id);if(!r){r={id:x.id,...x.data,remote:x.file_path,marks:{pins:[],lines:[],meas:[],cad:[]}};s.revs.push(r);s.revs.sort((a,b)=>a.date<b.date?-1:1);changed=true}
+   else{Object.assign(r,x.data);r.remote=r.remote||x.file_path}
+   pushed['r:'+x.id]=hsh(JSON.stringify(revMeta(r))+r.remote)});
+  I.forEach(x=>{const [,r]=findRev(x.rev_id);const k='i:'+x.id;if(!r){return}
+   const arr={pin:'pins',cad:'cad',meas:'meas',line:'lines'}[x.kind];r.marks[arr]=r.marks[arr]||[];const A=r.marks[arr];
+   const idOf=v=>x.kind==='meas'?'m'+hsh(r.id+JSON.stringify(v)):x.kind==='line'?'l'+hsh(r.id+JSON.stringify(v)):v.id;
+   const i=A.findIndex(v=>idOf(v)===x.id);
+   if(x.deleted){if(i>=0){A.splice(i,1);changed=true}delete pushed[k];return}
+   const hv=hsh(JSON.stringify(x.data));
+   if(i<0){A.push(x.data);changed=true}else if(hsh(JSON.stringify(A[i]))!==hv){A[i]=x.data;changed=true}
+   pushed[k]={h:hv,rev:x.rev_id,kind:x.kind}});
+  await put('sp_pushed',pushed);await put('sp_since',max);
+  if(changed){await put('sheets',sheets);if(!cur.sheet&&sheets.length){const s=sheets[sheets.length-1];await open(s.id,latest(s).id)}else ui()}
+  status('Synced '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
+ }catch(err){status('Sync paused');console.warn('sync',err);if(String(err.message||err).includes('not set up'))toast('Sync: '+err.message)}
+ busy=false}
+window.__spSync=(ms)=>{clearTimeout(timer);timer=setTimeout(sync,ms||0)};
+window.__spFetchFile=async r=>{if(!sb||!sess||!navigator.onLine)return null;const {data,error}=await sb.storage.from('site-pack').download(r.remote);if(error)throw error;await put('img_'+r.id,data);return data};
+window.__spRunSync=sync;
+function init(){
+ if(!sb&&window.supabase)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ if(!sb){status('');return}
+ sb.auth.getSession().then(({data})=>{sess=data.session;status(state);if(sess)window.__spSync(800)});
+ sb.auth.onAuthStateChange((e,s)=>{sess=s;owner=null;status(state);if(s)window.__spSync(500)});
+ addEventListener('online',()=>window.__spSync(500));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.__spSync(300)});
+ setInterval(()=>{if(!document.hidden)sync()},60000);
+}
+$('syncBtn').onclick=()=>{if(sess){sync();return}$('mLogin').classList.add('on');setTimeout(()=>$('loginEmail').focus(),50)};
+$('loginOk').onclick=async()=>{const em=$('loginEmail').value.trim();if(!em)return toast('Enter your email');if(!sb)return toast('Sync needs a connection');
+ const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:false,emailRedirectTo:location.href.split('#')[0]}});
+ if(error)return toast('Could not send link: '+error.message);closeModals();toast('Check your email and open the link on this device')};
+window.__spInit=init;
+$('pasteOk').onclick=async()=>{const v=$('loginPaste').value.trim();if(!v||!sb)return toast('Paste the link from the email first');
+ try{const u=new URL(v);const tok=u.searchParams.get('token')||u.searchParams.get('token_hash');const typ=u.searchParams.get('type')||'magiclink';
+  if(!tok)throw new Error('that does not look like the sign-in link');
+  const {error}=await sb.auth.verifyOtp({token_hash:tok,type:typ==='signup'?'signup':typ});if(error)throw error;closeModals();toast('Signed in – syncing')}
+ catch(e){toast('Sign-in failed: '+(e.message||e))}};
+}
+
 // ---------- report ----------
 $('copyBtn').onclick=async()=>{const s=sheet(),r=rev();if(!s)return toast('No drawing open');
  const txt=`${s.name} – Rev ${r.rev}${r.id===latest(s).id?'':' (SUPERSEDED)'}\n`+r.marks.pins.map((p,i)=>`#${i+1} [${p.done?'Resolved':'Open'}] ${p.by}: ${p.note}`+p.replies.map(x=>`\n   ↳ ${x.by}: ${x.text}`).join('')).join('\n')+(r.marks.meas.length?'\n\nMeasurements:\n'+r.marks.meas.map((m,i)=>`${m.t==='area'?'Area':'Length'} ${i+1}: ${measTxt(m)}`).join('\n'):'');
@@ -469,7 +563,8 @@ else if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navi
 netUI();
 (async()=>{if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdfjs/pdf.worker.min.js';
  db=await idb();sheets=(await get('sheets'))||[];
- if(sheets.length){const s=sheets[sheets.length-1];await open(s.id,latest(s).id)}else ui()})();
+ if(sheets.length){const s=sheets[sheets.length-1];await open(s.id,latest(s).id)}else ui();
+ if(window.__spInit)window.__spInit()})();
 }
 </script>
 </body>

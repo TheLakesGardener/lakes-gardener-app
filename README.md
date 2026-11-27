@@ -17,6 +17,13 @@ No customer data or secret keys belong in this repository.
   2. Netlify (Collette's login): delete the lakes-gardener-app site. Leave tf2u-practice alone.
   3. Save the new address to the phone's home screen and log in once.
 
+## Tools hub (added 27 Nov 2026)
+
+- Front door for all tools: https://thelakesgardener.github.io/lakes-gardener-app/hub/ (Users, Tools, Upgrades, On the list). One sign-in shared by every tool.
+- Android app "Lakes Tools" (opens the hub with Site Pack, Garden, Map Quote inside): https://thelakesgardener.github.io/lakes-gardener-app/hub/LakesTools.apk
+- Garden plants & care: https://thelakesgardener.github.io/lakes-gardener-app/garden/ – photo plant ID (server function `plant-id`, needs Supabase secret `PLANTNET_API_KEY`), plants saved per client garden (table `garden_plants`), UK care calendar (`garden/care.js`, our own rules).
+- Site Pack sync: tables `sp_sheets`, `sp_revisions`, `sp_items`, private storage bucket `site-pack`; shared with the owner's team through `sp_owner()`.
+
 ## Site Pack and Map Quote (added 27 Nov 2026)
 
 - Site Pack (drawings on site): https://thelakesgardener.github.io/lakes-gardener-app/site-pack/
