@@ -346,7 +346,7 @@ function defaultSettings(){return{businessName:'',hourlyRate:0,address:'',phone:
 const S={customers:{},visits:[],settings:defaultSettings(),ready:false,tab:'schedule',visitFilter:'all',schedule:[],invoices:[],invView:'new',cal:{view:'week',date:null},
   inv:{customerId:null,from:null,to:null,excluded:new Set(),showInvoiced:false,text:'',extras:[],month:null},downloads:null};
 let store=null,pending=false;
-const APP_VERSION='2026-10-19-4';let updateWaiting=null;
+const APP_VERSION='2026-11-27-1';let updateWaiting=null;
 function applyUpdate(v){
   if(!$('#sheet').hidden){updateWaiting=v;return;}
   let tried=false;try{const k='gr-reload-'+v;tried=!!sessionStorage.getItem(k);sessionStorage.setItem(k,'1');}catch(e){}
@@ -568,6 +568,7 @@ function openOccurrence(key){
   ${o.notes?`<p><span class="muted">Visit note:</span> ${esc(o.notes)}</p>`:''}
 
   ${c.notes?`<p><span class="muted">Customer notes:</span> ${esc(c.notes)}</p>`:''}
+  ${!S.crew&&c.privateNotes?`<p><span class="muted">Private notes:</span> ${esc(c.privateNotes)}</p>`:''}
   </div><div class="actions">${act}${S.crew?'':`<button class="btn" data-action="edit-customer" data-id="${esc(o.customerId)}">Customer details</button>`}</div>`);
 }
 function jobParts(key){return S.schedule.filter(e=>e.kind==='extra'&&e.partOf===key).sort((a,b)=>(a.part||0)-(b.part||0)||a.date.localeCompare(b.date));}
@@ -1240,7 +1241,8 @@ function openCustomerForm(id){
   <label class="f only-monthly">Monthly amount (£) <span class="hint">billed once a month, however many visits</span><input name="monthly" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(c.monthly??'')}"></label>
   <label class="f only-monthly">Wording on the invoice <span class="hint">the month is added automatically</span><input name="contractDesc" placeholder="Grounds maintenance" value="${esc(c.contractDesc||'')}"></label></fieldset>
   <fieldset class="f"><legend>Usual jobs</legend>${taskChips(uniq([...(S.settings.tasks||[]),...(c.tasks||[])]),c.tasks||[])}</fieldset>
-  <label class="f">Notes <span class="hint">access, gate codes, dogs, where to put waste</span><textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
+  <label class="f">Notes <span class="hint">your gardeners see these too: access, dogs, where to put waste</span><textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
+  <label class="f">Private notes <span class="hint">only you see these, never your gardeners: payment, key codes, anything personal</span><textarea name="privateNotes" rows="2">${esc(c.privateNotes||'')}</textarea></label>
   <div class="actions"><button class="btn primary" type="submit">Save customer</button>${id&&S.visits.some(v=>v.customerId===id&&!v.invoiced)?`<button type="button" class="btn" data-action="inv-pick" data-id="${esc(id)}">Invoice completed visits</button>`:''}${id?`<button type="button" class="btn" data-action="log-visit" data-id="${esc(id)}">Log visit</button><button type="button" class="btn warn" data-action="delete-customer" data-id="${esc(id)}">Delete</button>`:''}</div>
   ${hist.length?`<div class="history"><h3>Recent visits</h3>${hist.slice(0,6).map(v=>`<button type="button" class="item" data-action="edit-visit" data-id="${esc(v.id)}"><span class="item-main"><strong>${niceDate(v.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</strong><span class="item-sub">${esc((v.tasks||[]).join(', '))}</span></span><span class="item-end">${gbp(visitTotals(v).total)}${v.invoiced?'<span class="badge ok">Invoiced</span>':''}</span></button>`).join('')}</div>`:''}
   </form>`);
@@ -1250,7 +1252,7 @@ async function saveCustomer(form){
   const num=x=>{const n=parseFloat(x);return isNaN(n)?'':n;};
   const c={name:(fd.get('name')||'').trim(),address:(fd.get('address')||'').trim(),phone:(fd.get('phone')||'').trim(),email:(fd.get('email')||'').trim(),
     frequency:fd.get('frequency'),status:fd.get('status'),nextDue:fd.get('nextDue')||'',pricing:fd.get('pricing')||'hourly',
-    rate:num(fd.get('rate')),price:num(fd.get('price')),monthly:num(fd.get('monthly')),contractDesc:(fd.get('contractDesc')||'').trim(),tasks:fd.getAll('task'),notes:(fd.get('notes')||'').trim(),createdAt:prev.createdAt||new Date().toISOString(),
+    rate:num(fd.get('rate')),price:num(fd.get('price')),monthly:num(fd.get('monthly')),contractDesc:(fd.get('contractDesc')||'').trim(),tasks:fd.getAll('task'),notes:(fd.get('notes')||'').trim(),privateNotes:(fd.get('privateNotes')||'').trim(),createdAt:prev.createdAt||new Date().toISOString(),
     day:fd.get('day')===''?'':Number(fd.get('day')),startTime:fd.get('startTime')||'',duration:parseInt(fd.get('duration'),10)||60};
   for(const k of Object.keys(prev))if(!(k in c)&&k!=='id')c[k]=prev[k];
   if(c.day!==''){let a=c.nextDue||todayStr(),n=0;while(dow(a)!==c.day&&n++<7)a=addDays(a,1);c.nextDue=a;}
