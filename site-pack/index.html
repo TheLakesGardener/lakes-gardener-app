@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site Pack Viewer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2e5e3e">
+<link rel="icon" href="../icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical site tool, calm and clear
+   IDEA: a drawing pinned to a site-hut board, with red pen and pins
+   PICTURE: the drawing itself, full height, markups on top
+   COLOUR/TYPE: forest green chrome, white sheet, redline red accent; Inter
+   LAYOUT: toolbar top, drawing left, pins/revisions panel right; stacks on phone */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ee,#121614);--card:light-dark(#fff,#1c221e);--ink:light-dark(#18211b,#e6ece7);--muted:light-dark(#5d6a60,#9aa79d);--line:light-dark(#d9e1da,#2c352f);--green:#2e5e3e;--green2:light-dark(#e4eee6,#22362a);--red:#d62f2f;--amber:#b8700f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--green);color:#fff}
+header h1{font-size:16px;margin:0 8px 0 0}
+select,input,textarea{font:16px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
+header select{width:auto;max-width:44vw;border:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;padding:8px 12px;min-height:40px;font:600 14px Inter,sans-serif;cursor:pointer;background:var(--green2);color:var(--ink)}
+header .btn{background:#ffffff22;color:#fff}
+.btn.pri{background:var(--green);color:#fff}
+.btn.red{background:var(--red);color:#fff}
+.btn:focus-visible{outline:3px solid #9cc7a6}
+.revbar{padding:7px 12px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.revbar.cur{background:#dff0e3;color:#1f5a30}.revbar.old{background:#fbe1e1;color:#9b1c1c}
+.main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:0}
+.stage{position:relative;overflow:hidden;background:repeating-linear-gradient(45deg,var(--bg) 0 12px,var(--green2) 12px 13px);touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.tools{position:absolute;left:10px;top:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;z-index:2;overflow-y:auto;padding-bottom:6px}
+.tools hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
+.status{font-size:12px;opacity:.85;margin-left:auto}
+.tools button{width:46px;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12px Inter,sans-serif;cursor:pointer;box-shadow:0 1px 4px #0002}
+.tools button.on{background:var(--green);color:#fff}
+.tip{position:absolute;left:66px;right:10px;top:10px;z-index:2;background:var(--card);border-radius:10px;padding:8px 12px;font-size:14px;box-shadow:0 1px 6px #0003;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tip:empty{display:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);z-index:1}
+.empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}
+aside{background:var(--card);border-left:1px solid var(--line);overflow:auto;padding:12px}
+aside h2{font-size:15px;margin:14px 0 8px}
+.pin{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer}
+.pin.sel{border-color:var(--red);box-shadow:0 0 0 2px #d62f2f33}
+.pin .h{display:flex;gap:8px;align-items:center;font-weight:600}
+.num{width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
+.num.done{background:#3f8a52}
+.meta{font-size:12px;color:var(--muted)}
+.reply{border-left:3px solid var(--green2);padding:4px 8px;margin:6px 0;font-size:14px}
+.pin img{max-width:100%;border-radius:8px;margin-top:6px}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--green2)}
+.revs div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.modal{position:fixed;inset:0;background:#0006;display:none;place-items:center;z-index:9;padding:16px}
+.modal.on{display:grid}
+.box{background:var(--card);border-radius:14px;padding:16px;width:min(420px,100%)}
+.box h3{margin:0 0 8px}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.note{font-size:13px;color:var(--muted)}
+.lay{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;border-bottom:1px solid var(--line)}.lay input{width:20px;height:20px}.lay i{width:12px;height:12px;border-radius:3px;flex:none}
+.busy{position:absolute;inset:0;display:grid;place-items:center;background:#ffffffcc;z-index:3;font-weight:600}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;display:none;z-index:10}
+@media(max-width:760px){.main{grid-template-columns:1fr;grid-template-rows:60vh auto;overflow:auto}body{overflow:auto}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Site Pack</h1>
+ <select id="sheetSel" aria-label="Drawing"></select>
+ <label class="btn" for="fileIn">Upload drawing</label>
+ <input id="fileIn" type="file" accept=".pdf,.dxf,.dwg,image/*" hidden>
+ <button class="btn" id="copyBtn" type="button">Copy pin report</button>
+ <button class="btn" id="dxfBtn" type="button">Export DXF</button>
+ <span class="status" id="netStatus"></span>
+</header>
+<div class="revbar" id="revbar" hidden></div>
+<div class="main">
+ <div class="stage" id="stage">
+  <canvas id="cv"></canvas>
+  <div class="tools" id="tools">
+   <button data-t="pan" class="on" title="Move / zoom">Move</button>
+   <button data-t="pin" title="Add a pin with note and photo">Pin</button>
+   <button data-t="dist" title="Measure a length">Length</button>
+   <button data-t="area" title="Measure an area">Area</button>
+   <button data-t="red" title="Red pen markup">Pen</button>
+   <hr>
+   <button data-t="line" title="Draw a CAD line or polyline">Line</button>
+   <button data-t="text" title="Place a CAD text note">Text</button>
+   <button data-t="cloud" title="Revision cloud round an area">Cloud</button>
+   <button data-t="sel" title="Select a site edit to delete">Select</button>
+   <hr>
+   <button data-t="cal" title="Set the drawing scale">Scale</button>
+   <button data-t="fit" title="Fit to screen">Fit</button>
+  </div>
+  <div class="tip" id="tip"></div><div class="busy" id="busy" hidden>Opening drawing…</div>
+  <div class="empty" id="empty"><div><b>Upload a drawing to start</b>DWG, DXF, PDF or a photo of a plan. Upload the same drawing again to add a new revision.<br><br><label class="btn pri" for="fileIn">Upload drawing</label></div></div>
+ </div>
+ <aside>
+  <div id="scaleInfo" class="note"></div>
+  <div id="layerBox" hidden><h2>Layers <button class="btn" type="button" id="layAll" style="min-height:30px;padding:4px 10px;font-size:12px">All on</button> <button class="btn" type="button" id="layNone" style="min-height:30px;padding:4px 10px;font-size:12px">All off</button></h2><input id="layFind" placeholder="Filter layers, e.g. tree" style="margin-bottom:6px"><div id="layers" style="max-height:260px;overflow:auto"></div></div>
+  <h2>Pins <span class="note" id="pinCount"></span></h2>
+  <div id="pins"><p class="note">Tap <b>Pin</b>, then tap the drawing to flag something for the office or designer.</p></div>
+  <h2>Markups</h2>
+  <div id="marks" class="note">No measurements or red pen yet.</div>
+  <h2>Revisions</h2>
+  <div class="revs" id="revs"></div>
+  <p class="note" style="margin-top:16px">Prototype: everything is saved in this browser on this device. In the app, pins, replies and revisions sync between site, office and designer.</p>
+ </aside>
+</div>
+
+<div class="modal" id="mUpload"><div class="box">
+ <h3>New drawing or revision?</h3>
+ <label class="note" for="upSheet">Drawing</label><select id="upSheet"></select>
+ <div id="newNameWrap"><label class="note" for="upName">Drawing name</label><input id="upName"></div>
+ <label class="note" for="upRev">Revision</label><input id="upRev" value="A">
+ <div id="dxfUnitsWrap" hidden><label class="note" for="dxfUnits">Drawing units</label><select id="dxfUnits"><option value="">Auto (read from drawing)</option><option value="1">Metres</option><option value="0.001">Millimetres</option><option value="0.01">Centimetres</option></select></div>
+ <div class="row"><button class="btn pri" id="upOk" type="button">Add</button><button class="btn" data-close type="button">Cancel</button></div>
+</div></div>
+
+<div class="modal" id="mPin"><div class="box">
+ <h3 id="pinTitle">New pin</h3>
+ <label class="note" for="pinNote">Note</label><textarea id="pinNote" rows="3" placeholder="e.g. Drain cover here, not shown on plan"></textarea>
+ <label class="note" for="pinBy">From</label><select id="pinBy"><option>Site</option><option>Office</option><option>Designer</option><option>Client</option></select>
+ <label class="note" for="pinPhoto">Photo (optional)</label><input id="pinPhoto" type="file" accept="image/*">
+ <div class="row"><button class="btn pri" id="pinOk" type="button">Save pin</button><button class="btn" data-close type="button">Cancel</button></div>
+</div></div>
+
+<div class="modal" id="mCal"><div class="box">
+ <h3>Set the scale</h3>
+ <p class="note">How long is the line you just drew, in real life?</p>
+ <label class="note" for="calLen">Length in metres</label><input id="calLen" type="number" step="0.01" inputmode="decimal">
+ <div class="row"><button class="btn pri" id="calOk" type="button">Set scale</button><button class="btn" data-close type="button">Cancel</button></div>
+</div></div>
+<div class="modal" id="mText"><div class="box">
+ <h3>Text on drawing</h3>
+ <label class="note" for="txtVal">Text</label><input id="txtVal" placeholder="e.g. Move bench 1 m north">
+ <label class="note" for="txtH">Text height (metres on the ground)</label><select id="txtH"><option value="0.25">0.25 m</option><option value="0.5" selected>0.5 m</option><option value="1">1 m</option><option value="2">2 m</option></select>
+ <div class="row"><button class="btn pri" id="txtOk" type="button">Place text</button><button class="btn" data-close type="button">Cancel</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script src="lib/pdfjs/pdf.min.js"></script>
+<script src="lib/pdfjs/pdf.worker.min.js"></script>
+<script src="lib/dwgview.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2400)};
+const fmtM=m=>m<1?Math.round(m*100)+' cm':m.toFixed(2)+' m';
+const fmtA=a=>a.toFixed(a<10?2:1)+' m²';
+
+// ---------- storage (IndexedDB, falls back to memory) ----------
+let db=null,mem={};
+function idb(){return new Promise(res=>{try{const r=indexedDB.open('sitepack',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+const put=(k,v)=>{mem[k]=v;if(!db)return;try{db.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch(e){}};
+const get=k=>new Promise(res=>{if(!db)return res(mem[k]);try{const r=db.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(mem[k])}catch(e){res(mem[k])}});
+
+// ---------- state ----------
+let sheets=[];          // [{id,name,revs:[{id,rev,date,file,kind,ppm,marks:{pins,lines,meas}}]}]
+let cur={sheet:null,rev:null},img=null,view={s:1,x:0,y:0},tool='pan',temp=[],selPin=null;
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+const sheet=()=>sheets.find(s=>s.id===cur.sheet);
+const rev=()=>sheet()?.revs.find(r=>r.id===cur.rev);
+const latest=s=>s.revs[s.revs.length-1];
+const save=()=>put('sheets',sheets);
+
+// ---------- loading files to an image ----------
+async function pdfToBlob(buf){
+ const pdf=await pdfjsLib.getDocument({data:buf,isEvalSupported:false}).promise;
+ const page=await pdf.getPage(1);const v0=page.getViewport({scale:1});
+ const scale=Math.min(4,3600/Math.max(v0.width,v0.height));const vp=page.getViewport({scale});
+ const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+ await page.render({canvasContext:g,viewport:vp}).promise;
+ return {blob:await new Promise(r=>c.toBlob(r,'image/png')),pages:pdf.numPages,ppm:null};
+}
+function parseDXF(txt){ // LINE, LWPOLYLINE, POLYLINE/VERTEX, CIRCLE, ARC, TEXT
+ const L=txt.split(/\r?\n/),ents=[];let i=0,inEnt=false,e=null,poly=null;
+ const push=()=>{if(e)ents.push(e);e=null};
+ while(i<L.length-1){const code=L[i].trim(),val=L[i+1].trim();i+=2;
+  if(code==='2'&&val==='ENTITIES')inEnt=true;
+  if(!inEnt)continue;
+  if(code==='0'){
+   if(e&&e.t==='V'){if(poly)poly.p.push([e.x,e.y]);e=null}
+   if(val==='ENDSEC'){push();break}
+   if(val==='VERTEX'&&poly){e={t:'V'};continue}
+   if(val==='SEQEND'){if(poly){ents.push(poly);poly=null}e=null;continue}
+   push();
+   if(val==='POLYLINE'){poly={t:'LWPOLYLINE',p:[],closed:false};e={t:'PL'};continue}
+   e={t:val,p:[]};continue}
+  if(!e)continue;const n=parseFloat(val);
+  if(e.t==='PL'){if(code==='70'&&poly)poly.closed=(n&1)===1;continue}
+  switch(code){case'10':if(e.t==='LWPOLYLINE')e.p.push([n,0]);else e.x=n;break;
+   case'20':if(e.t==='LWPOLYLINE'&&e.p.length)e.p[e.p.length-1][1]=n;else e.y=n;break;
+   case'11':e.x2=n;break;case'21':e.y2=n;break;case'40':e.r=n;break;case'50':e.a1=n;break;case'51':e.a2=n;break;
+   case'70':if(e.t==='LWPOLYLINE')e.closed=(n&1)===1;break;case'1':e.text=val;break}}
+ return ents.filter(e=>['LINE','LWPOLYLINE','CIRCLE','ARC','TEXT','MTEXT'].includes(e.t));
+}
+async function dxfToBlob(txt,unitM){
+ const ents=parseDXF(txt);if(!ents.length)throw new Error('No drawable lines found in this DXF');
+ let b=[1e18,1e18,-1e18,-1e18];const ext=(x,y)=>{if(!isFinite(x)||!isFinite(y))return;b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x);b[3]=Math.max(b[3],y)};
+ ents.forEach(e=>{if(e.t==='LINE'){ext(e.x,e.y);ext(e.x2,e.y2)}else if(e.t==='LWPOLYLINE')e.p.forEach(p=>ext(p[0],p[1]));else if(e.r){ext(e.x-e.r,e.y-e.r);ext(e.x+e.r,e.y+e.r)}else ext(e.x,e.y)});
+ const w=b[2]-b[0]||1,h=b[3]-b[1]||1,k=3600/Math.max(w,h),pad=60;
+ const c=document.createElement('canvas');c.width=Math.ceil(w*k)+pad*2;c.height=Math.ceil(h*k)+pad*2;
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.strokeStyle='#1d2a22';g.fillStyle='#1d2a22';g.lineWidth=1.5;
+ const X=x=>pad+(x-b[0])*k,Y=y=>c.height-pad-(y-b[1])*k;
+ ents.forEach(e=>{g.beginPath();
+  if(e.t==='LINE'){g.moveTo(X(e.x),Y(e.y));g.lineTo(X(e.x2),Y(e.y2))}
+  else if(e.t==='LWPOLYLINE'&&e.p.length){g.moveTo(X(e.p[0][0]),Y(e.p[0][1]));e.p.forEach(p=>g.lineTo(X(p[0]),Y(p[1])));if(e.closed)g.closePath()}
+  else if(e.t==='CIRCLE')g.arc(X(e.x),Y(e.y),e.r*k,0,Math.PI*2);
+  else if(e.t==='ARC')g.arc(X(e.x),Y(e.y),e.r*k,-e.a1*Math.PI/180,-e.a2*Math.PI/180,true);
+  else if(e.text){g.font=Math.max(10,(e.r||1)*k)+'px sans-serif';g.fillText(e.text.replace(/\\P/g,' ').replace(/[{}]|\\[A-Za-z][^;]*;/g,''),X(e.x),Y(e.y));return}
+  g.stroke()});
+ return {blob:await new Promise(r=>c.toBlob(r,'image/png')),ppm:k/unitM};
+}
+
+// ---------- DWG / DXF via LibreDWG (WebAssembly) ----------
+let LIB=null;
+async function libre(){if(!LIB){const m=await import(new URL('lib/dist/libredwg-web.js',location.href).href);LIB={m,inst:await m.LibreDwg.create(new URL('lib/wasm/',location.href).href.replace(/\/$/,''))}}return LIB}
+const vecCache={};
+async function openVector(blob,kind,unitOpt,key){
+ if(key&&vecCache[key])return vecCache[key];
+ const {m,inst}=await libre();
+ const data=kind==='dwg'?new Uint8Array(await blob.arrayBuffer()):await blob.text();
+ const raw=inst.dwg_read_data(data,kind==='dwg'?m.Dwg_File_Type.DWG:m.Dwg_File_Type.DXF);
+ if(!raw)throw new Error('This drawing could not be read');
+ const db=inst.convert(raw);try{inst.dwg_free(raw)}catch(e){}
+ const vec=DWGV.compile(db,{unitM:unitOpt?+unitOpt:null});
+ if(key)vecCache[key]=vec;return vec}
+
+// ---------- upload flow ----------
+let pending=null;
+$('fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;pending=f;
+ const kind=/\.pdf$/i.test(f.name)?'pdf':/\.dxf$/i.test(f.name)?'dxf':/\.dwg$/i.test(f.name)?'dwg':'img';
+ pending.kind=kind;
+ $('upSheet').innerHTML='<option value="">+ New drawing</option>'+sheets.map(s=>`<option value="${s.id}">${esc(s.name)} (now Rev ${esc(latest(s).rev)})</option>`).join('');
+ $('upSheet').value=cur.sheet&&sheets.some(s=>s.name===f.name.replace(/\.[^.]+$/,''))?cur.sheet:'';
+ $('upName').value=f.name.replace(/\.[^.]+$/,'');$('dxfUnitsWrap').hidden=!(kind==='dxf'||kind==='dwg');$('dxfUnits').value='';syncUp();$('mUpload').classList.add('on')};
+function syncUp(){const s=sheets.find(x=>x.id===$('upSheet').value);$('newNameWrap').hidden=!!s;
+ $('upRev').value=s?String.fromCharCode(Math.min(90,latest(s).rev.toUpperCase().charCodeAt(0)+1)):'A'}
+$('upSheet').onchange=syncUp;
+$('upOk').onclick=async()=>{const f=pending;if(!f)return;$('upOk').disabled=true;
+ try{let out;
+  if(f.kind==='pdf')out=await pdfToBlob(await f.arrayBuffer());
+  else if(f.kind==='dwg'||f.kind==='dxf'){$('busy').hidden=false;
+   try{const vec=await openVector(f,f.kind,$('dxfUnits').value,null);out={blob:f,ppm:1/vec.unitM,unitOpt:$('dxfUnits').value,vec}}
+   catch(err){if(f.kind==='dxf')out=await dxfToBlob(await f.text(),+$('dxfUnits').value||1);else throw err}
+   finally{$('busy').hidden=true}}
+  else out={blob:f,ppm:null};
+  let s=sheets.find(x=>x.id===$('upSheet').value);
+  if(!s){s={id:'s'+Date.now(),name:$('upName').value||f.name,revs:[]};sheets.push(s)}
+  const prev=s.revs.length?latest(s):null;
+  const r={id:'r'+Date.now(),rev:$('upRev').value||'A',date:new Date().toISOString(),file:f.name,kind:out.vec?f.kind:(f.kind==='dxf'?'img':f.kind),unitOpt:out.unitOpt||'',ppm:out.ppm??null,marks:{pins:[],lines:[],meas:[],cad:[]}};
+  if(out.vec){vecCache[r.id]=out.vec;put('vec_'+r.id,out.vec.data)}
+  s.revs.push(r);put('img_'+r.id,out.blob);save();
+  closeModals();await open(s.id,r.id);toast(prev?`Rev ${r.rev} is now current. Rev ${prev.rev} kept as superseded.`:'Drawing added');
+  if(!r.ppm)setTimeout(()=>setTip('Tip: use <b>Scale</b> once to measure on this drawing – draw along a known dimension.'),600);
+ }catch(err){toast('Could not open file: '+err.message)}
+ $('upOk').disabled=false};
+
+// ---------- open / render ----------
+async function open(sid,rid){cur={sheet:sid,rev:rid};temp=[];selPin=null;
+ const blob=await get('img_'+rid);img=null;const r0=rev();
+ if(blob&&(r0.kind==='dwg'||r0.kind==='dxf')){$('busy').hidden=false;
+  try{let vec=vecCache[rid];
+   if(!vec){const d=await get('vec_'+rid);if(d&&d.format==='sitepack-vector-1'){vec=DWGV.build(d);vecCache[rid]=vec}}
+   if(!vec){vec=await openVector(blob,r0.kind,r0.unitOpt,rid);put('vec_'+rid,vec.data)}
+   img={width:vec.w,height:vec.h,vec}}catch(e){toast('Could not open drawing: '+e.message)}
+  $('busy').hidden=true}
+ else if(blob){img=await createImageBitmap(blob).catch(()=>null)}
+ $('empty').hidden=!!img;fit();ui()}
+function fit(){if(!img)return;const W=stage.clientWidth,H=stage.clientHeight;view.s=Math.min(W/img.width,H/img.height)*0.95;view.x=(W-img.width*view.s)/2;view.y=(H-img.height*view.s)/2;draw()}
+const toImg=(cx,cy)=>[(cx-view.x)/view.s,(cy-view.y)/view.s];
+function draw(){const dpr=devicePixelRatio||1,W=stage.clientWidth,H=stage.clientHeight;
+ if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);if(!img)return;
+ ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.s,view.s);
+ ctx.shadowColor='#0003';ctx.shadowBlur=12/view.s;
+ if(img.vec){ctx.fillStyle='#fff';ctx.fillRect(0,0,img.width,img.height);ctx.shadowBlur=0;DWGV.render(ctx,img.vec,view,W,H);ctx.restore();DWGV.renderText(ctx,img.vec,view,W,H);ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.s,view.s)}
+ else{ctx.drawImage(img,0,0);ctx.shadowBlur=0}
+ const r=rev(),lw=2.5/view.s;
+ r.marks.lines.forEach(l=>{ctx.strokeStyle='#d62f2f';ctx.lineWidth=3/view.s;ctx.lineJoin=ctx.lineCap='round';ctx.beginPath();l.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke()});
+ const shape=(pts,closed,col)=>{ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(closed){ctx.closePath();ctx.fillStyle=col+'33';ctx.fill()}ctx.stroke();pts.forEach(p=>{ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p[0],p[1],4/view.s,0,7);ctx.fill();ctx.stroke()})};
+ const label=(txt,p)=>{ctx.font=`600 ${13/view.s}px Inter,sans-serif`;const w=ctx.measureText(txt).width+12/view.s;ctx.fillStyle='#1d4f30';ctx.fillRect(p[0]-w/2,p[1]-11/view.s,w,22/view.s);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,p[0],p[1])};
+ r.marks.meas.forEach(m=>{shape(m.pts,m.t==='area','#1f7a45');label(measTxt(m),mid(m.pts))});
+ (r.marks.cad||[]).forEach(o=>drawCad(o,o.id===selCad));
+ if(temp.length&&(tool==='line'||tool==='cloud')){drawCad({t:tool==='line'?'pl':'cloud',pts:temp,arc:cloudArc()},false,true);if(tool==='line'&&r.ppm&&temp.length>1)label(fmtM(lenPx(temp)/r.ppm),mid(temp))}
+ if(temp.length&&tool!=='line'&&tool!=='cloud'){shape(temp,tool==='area'&&temp.length>2,tool==='cal'?'#b8700f':'#1f7a45');if(r.ppm&&tool!=='cal'&&temp.length>1)label(measTxt({t:tool,pts:temp}),mid(temp))}
+ if(snapHit){ctx.strokeStyle='#e08a00';ctx.lineWidth=2/view.s;const d=7/view.s;ctx.strokeRect(snapHit[0]-d,snapHit[1]-d,d*2,d*2)}
+ r.marks.pins.forEach((p,i)=>{const s=1/view.s,sel=p.id===selPin;ctx.save();ctx.translate(p.x,p.y);ctx.scale(s,s);
+  ctx.fillStyle=p.done?'#3f8a52':'#d62f2f';ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(-14,-18,-14,-34,0,-34);ctx.bezierCurveTo(14,-34,14,-18,0,0);ctx.fill();
+  if(sel){ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke()}
+  ctx.fillStyle='#fff';ctx.font='700 13px Inter,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,0,-22);ctx.restore()});
+ ctx.restore()}
+const mid=pts=>[pts.reduce((a,p)=>a+p[0],0)/pts.length,pts.reduce((a,p)=>a+p[1],0)/pts.length];
+const lenPx=pts=>pts.slice(1).reduce((a,p,i)=>a+Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1]),0);
+const areaPx=pts=>Math.abs(pts.reduce((a,p,i)=>{const q=pts[(i+1)%pts.length];return a+p[0]*q[1]-q[0]*p[1]},0))/2;
+function measTxt(m){const ppm=rev().ppm;if(!ppm)return 'set scale';return m.t==='area'?fmtA(areaPx(m.pts)/ppm/ppm):fmtM(lenPx(m.pts)/ppm)}
+new ResizeObserver(()=>draw()).observe(stage);
+
+// ---------- panel ----------
+function ui(){
+ $('sheetSel').innerHTML=sheets.length?sheets.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join(''):'<option>No drawings yet</option>';
+ if(cur.sheet)$('sheetSel').value=cur.sheet;
+ const s=sheet(),r=rev();const bar=$('revbar');
+ if(!s){bar.hidden=true;$('pins').innerHTML='';$('revs').innerHTML='';return}
+ const isCur=r.id===latest(s).id;bar.hidden=false;bar.className='revbar '+(isCur?'cur':'old');
+ bar.innerHTML=isCur?`Current: Rev ${esc(r.rev)} · ${new Date(r.date).toLocaleDateString('en-GB')} · ${esc(r.file)}`:`SUPERSEDED – Rev ${esc(r.rev)}. Do not build from this. <button class="btn" type="button" data-latest>Open Rev ${esc(latest(s).rev)}</button>`;
+ renderLayers();
+ $('scaleInfo').innerHTML=img&&img.vec?`<b style="color:var(--green)">Real scale from the drawing</b> · units: ${img.vec.unitM===1?'metres':img.vec.unitM===0.001?'millimetres':img.vec.unitM===0.01?'centimetres':img.vec.unitM+' m'} · measuring snaps to line ends and points`:r.ppm?`Scale set · 1 m = ${r.ppm.toFixed(1)} px on this drawing`:`<b style="color:var(--amber)">Scale not set</b> – use the Scale tool to measure.`;
+ const P=r.marks.pins;$('pinCount').textContent=P.length?`(${P.filter(p=>!p.done).length} open)`:'';
+ $('pins').innerHTML=P.length?P.map((p,i)=>`<div class="pin ${p.id===selPin?'sel':''}" data-pin="${p.id}">
+  <div class="h"><span class="num ${p.done?'done':''}">${i+1}</span><span style="flex:1">${esc(p.note)}</span><span class="chip">${p.done?'Resolved':'Open'}</span></div>
+  <div class="meta">${p.grid?esc(p.grid)+'<br>':''}${esc(p.by)} · ${new Date(p.time).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})}</div>
+  ${p.photo?`<img src="${p.photo}" alt="Pin photo">`:''}
+  ${p.replies.map(x=>`<div class="reply"><b>${esc(x.by)}:</b> ${esc(x.text)}</div>`).join('')}
+  ${p.id===selPin?`<div class="row"><select data-rby style="flex:1"><option>Office</option><option>Designer</option><option>Site</option><option>Client</option></select><input data-rtext placeholder="Reply…" style="flex:2"></div>
+  <div class="row"><button class="btn pri" type="button" data-reply>Reply</button><button class="btn" type="button" data-done>${p.done?'Reopen':'Mark resolved'}</button><button class="btn" type="button" data-del>Delete</button></div>`:''}
+ </div>`).join(''):'<p class="note">Tap <b>Pin</b>, then tap the drawing to flag something for the office or designer.</p>';
+ const C=r.marks.cad||[];r.marks.cad=C;const M=r.marks.meas;const cadTxt=C.length?`<div class="row"><span>Site edits: ${C.filter(o=>o.t==='pl').length} line(s), ${C.filter(o=>o.t==='text').length} text, ${C.filter(o=>o.t==='cloud').length} cloud(s)</span></div>`:'';$('marks').innerHTML=cadTxt+((M.length||r.marks.lines.length)?M.map((m,i)=>`<div class="revs"><div><span>${m.t==='area'?'Area':'Length'} ${i+1}: <b>${measTxt(m)}</b></span><button class="btn" type="button" data-mdel="${i}">✕</button></div></div>`).join('')+(r.marks.lines.length?`<div class="row"><span>${r.marks.lines.length} red pen mark(s)</span><button class="btn" type="button" data-clearpen>Clear pen</button></div>`:''):(C.length?'':'No edits, measurements or red pen yet.'));
+ $('revs').innerHTML=s.revs.slice().reverse().map(x=>`<div><span>Rev ${esc(x.rev)} ${x.id===latest(s).id?'<span class="chip">Current</span>':'<span class="note">superseded</span>'}<br><span class="note">${new Date(x.date).toLocaleDateString('en-GB')} · ${x.marks.pins.length} pins</span></span><button class="btn" type="button" data-rev="${x.id}">${x.id===r.id?'Viewing':'View'}</button></div>`).join('');
+ draw()}
+function renderLayers(){const box=$('layerBox');if(!img||!img.vec){box.hidden=true;return}box.hidden=false;const f=$('layFind').value.toLowerCase();
+ const L=Object.values(img.vec.layers).filter(l=>l.count&&l.name.toLowerCase().includes(f)).sort((a,b)=>a.name.localeCompare(b.name));
+ $('layers').innerHTML=L.map(l=>`<label class="lay"><input type="checkbox" data-lay="${esc(l.name)}" ${l.on?'checked':''}><i style="background:${l.color}"></i><span style="flex:1;overflow-wrap:anywhere">${esc(l.name)}</span><span class="note">${l.count}</span></label>`).join('')||'<p class="note">No matching layers.</p>'}
+$('layers').addEventListener('change',e=>{const n=e.target.dataset.lay;if(n&&img&&img.vec){img.vec.layers[n].on=e.target.checked;draw()}});
+$('layFind').addEventListener('input',renderLayers);
+const setAll=v=>{if(!img||!img.vec)return;const f=$('layFind').value.toLowerCase();Object.values(img.vec.layers).forEach(l=>{if(l.name.toLowerCase().includes(f))l.on=v});renderLayers();draw()};
+$('layAll').onclick=()=>setAll(true);$('layNone').onclick=()=>setAll(false);
+$('sheetSel').onchange=e=>{const s=sheets.find(x=>x.id===e.target.value);if(s)open(s.id,latest(s).id)};
+document.addEventListener('click',e=>{const t=e.target,r=rev();
+ if(t.dataset.latest!==undefined){open(cur.sheet,latest(sheet()).id);return}
+ if(t.dataset.rev){open(cur.sheet,t.dataset.rev);return}
+ if(t.dataset.close!==undefined){closeModals();temp=[];draw();return}
+ if(!r)return;
+ const card=t.closest('[data-pin]');
+ if(t.dataset.mdel){r.marks.meas.splice(+t.dataset.mdel,1);save();ui();return}
+ if(t.dataset.clearpen!==undefined){r.marks.lines=[];save();ui();return}
+ if(card){const p=r.marks.pins.find(x=>x.id===card.dataset.pin);
+  if(t.dataset.reply!==undefined){const txt=card.querySelector('[data-rtext]').value.trim();if(txt){p.replies.push({by:card.querySelector('[data-rby]').value,text:txt,time:Date.now()});save();ui()}return}
+  if(t.dataset.done!==undefined){p.done=!p.done;save();ui();return}
+  if(t.dataset.del!==undefined){r.marks.pins=r.marks.pins.filter(x=>x!==p);selPin=null;save();ui();return}
+  if(t.closest('input,select'))return;
+  selPin=selPin===p.id?null:p.id;centreOn(p.x,p.y);ui()}});
+function centreOn(x,y){const W=stage.clientWidth,H=stage.clientHeight;view.x=W/2-x*view.s;view.y=H/2-y*view.s;draw()}
+
+// ---------- tools ----------
+const tips={line:'Tap points to draw a line (snaps to the drawing), then Done.',text:'Tap where the text should go.',cloud:'Tap round the area to cloud, then Done.',sel:'Tap one of your site edits (red) to select it.',pan:'',pin:'Tap the drawing where the pin should go.',dist:'Tap points along the length, then Done.',area:'Tap round the area, then Done.',red:'Draw with your finger to mark up changes.',cal:'Tap both ends of a dimension you know (e.g. a 10 m line), then enter its length.'};
+function setTip(h){$('tip').innerHTML=h}
+function setTool(t){if(t==='fit'){fit();return}if(!img){toast('Upload a drawing first');return}
+ if(['dist','area'].includes(t)&&!rev().ppm){toast('Set the scale first');t='cal'}
+ tool=t;temp=[];document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+ setTip(tips[t]?tips[t]+(['dist','area','line','cloud'].includes(t)?' <button class="btn pri" type="button" id="doneM">Done</button> <button class="btn" type="button" id="undoM">Undo</button>':''):'');draw()}
+$('tools').onclick=e=>{if(e.target.dataset.t)setTool(e.target.dataset.t)};
+$('tip').onclick=e=>{if(e.target.id==='undoM'){temp.pop();draw()}
+ if(e.target.id==='doneM'){const need=(tool==='area'||tool==='cloud')?3:2;
+  if(temp.length>=need){if(tool==='line'||tool==='cloud')addCad({t:tool==='line'?'pl':'cloud',pts:temp,arc:cloudArc()});else rev().marks.meas.push({t:tool,pts:temp});save()}temp=[];ui()}
+ if(e.target.id==='delCad'){const r=rev();r.marks.cad=r.marks.cad.filter(o=>o.id!==selCad);selCad=null;setTip(tips.sel);save();ui()}};
+
+// ---------- pointer: pan, pinch, wheel, tap ----------
+const ptrs=new Map();let drag=null,pinch=null,stroke=null,moved=0;
+stage.addEventListener('pointerdown',e=>{if(e.target!==cv)return;cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);moved=0;
+ if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:view.s,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2,x:view.x,y:view.y};stroke=null;drag=null;return}
+ if(tool==='red'&&img){stroke=[toImg(e.offsetX,e.offsetY)];rev().marks.lines.push(stroke)}else drag={x:e.offsetX,y:e.offsetY,vx:view.x,vy:view.y}});
+stage.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);
+ if(pinch&&ptrs.size===2){const [a,b]=[...ptrs.values()];const k=Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d;const s=Math.min(40,Math.max(0.02,pinch.s*k));
+  view.x=pinch.cx-(pinch.cx-pinch.x)*s/pinch.s;view.y=pinch.cy-(pinch.cy-pinch.y)*s/pinch.s;view.s=s;moved=99;draw();return}
+ if(stroke){stroke.push(toImg(e.offsetX,e.offsetY));draw();return}
+ if(drag){const dx=e.offsetX-drag.x,dy=e.offsetY-drag.y;moved=Math.max(moved,Math.hypot(dx,dy));if(moved>6){view.x=drag.vx+dx;view.y=drag.vy+dy;draw()}}});
+const end=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;
+ if(stroke){if(stroke.length<2)rev().marks.lines.pop();stroke=null;save();ui();return}
+ if(drag&&moved<=6&&img)tap(...toImg(e.offsetX,e.offsetY));drag=null};
+stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null;drag=null});
+stage.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();const k=Math.exp(-e.deltaY*0.0015),s=Math.min(40,Math.max(0.02,view.s*k));
+ view.x=e.offsetX-(e.offsetX-view.x)*s/view.s;view.y=e.offsetY-(e.offsetY-view.y)*s/view.s;view.s=s;draw()},{passive:false});
+let pinAt=null,snapHit=null;
+function tap(x,y){const r=rev();
+ snapHit=null;if(img&&img.vec&&!['pan','red','sel'].includes(tool)){const s=DWGV.snap(img.vec,x,y,14/view.s);if(s){x=s[0];y=s[1];snapHit=s}}
+ if(tool==='pan'){const hit=r.marks.pins.find(p=>Math.hypot(p.x-x,(p.y-18/view.s)-y)<20/view.s);if(hit){selPin=hit.id;ui()}return}
+ if(tool==='pin'){pinAt=[x,y];$('pinNote').value='';$('pinPhoto').value='';$('mPin').classList.add('on');setTimeout(()=>$('pinNote').focus(),50);return}
+ if(tool==='dist'||tool==='area'){temp.push([x,y]);draw();return}
+ if(tool==='line'||tool==='cloud'){temp.push([x,y]);draw();return}
+ if(tool==='text'){textAt=[x,y];$('txtVal').value='';$('mText').classList.add('on');setTimeout(()=>$('txtVal').focus(),50);return}
+ if(tool==='sel'){const o=hitCad(x,y);selCad=o?o.id:null;setTip(o?`Selected: ${o.t==='text'?'text “'+esc(o.text)+'”':o.t==='cloud'?'revision cloud':'line'} <button class="btn red" type="button" id="delCad">Delete</button>`:tips.sel);draw();return}
+ if(tool==='cal'){temp.push([x,y]);draw();if(temp.length===2){$('calLen').value='';$('mCal').classList.add('on');setTimeout(()=>$('calLen').focus(),50)}}}
+function shrink(file){return new Promise(res=>{if(!file)return res(null);const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.75))};im.onerror=()=>res(null);im.src=u})}
+const gridRef=(x,y)=>img&&img.vec?`E ${(x+img.vec.minX).toFixed(2)} · N ${(img.vec.maxY-y).toFixed(2)}`:'';
+$('pinOk').onclick=async()=>{const note=$('pinNote').value.trim();if(!note){toast('Add a note');return}
+ const p={id:'p'+Date.now(),x:pinAt[0],y:pinAt[1],grid:gridRef(pinAt[0],pinAt[1]),note,by:$('pinBy').value,time:Date.now(),photo:await shrink($('pinPhoto').files[0]),done:false,replies:[]};
+ rev().marks.pins.push(p);selPin=p.id;save();closeModals();ui()};
+$('calOk').onclick=()=>{const m=parseFloat($('calLen').value);if(!(m>0))return toast('Enter a length in metres');
+ rev().ppm=lenPx(temp)/m;temp=[];save();closeModals();setTool('dist');toast('Scale set – measurements are now in metres')};
+function closeModals(){document.querySelectorAll('.modal').forEach(m=>m.classList.remove('on'))}
+
+// ---------- site edits: our own CAD objects ----------
+let selCad=null,textAt=null;
+const cloudArc=()=>{const r=rev();return r&&r.ppm?0.6*r.ppm:24/view.s};
+function addCad(o){const r=rev();r.marks.cad=r.marks.cad||[];o.id='c'+Date.now()+Math.random().toString(36).slice(2,6);o.by=$('pinBy').value||'Site';o.time=Date.now();r.marks.cad.push(o)}
+function cloudSegs(pts,arc){const out=[];const n=pts.length;for(let i=0;i<n;i++){const p=pts[i],q=pts[(i+1)%n],L=Math.hypot(q[0]-p[0],q[1]-p[1]),k=Math.max(1,Math.round(L/arc));for(let j=0;j<k;j++)out.push([p[0]+(q[0]-p[0])*j/k,p[1]+(q[1]-p[1])*j/k])}return out}
+function drawCad(o,sel,preview){ctx.strokeStyle=sel?'#ff8a00':'#d62f2f';ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=(sel?4:2.5)/view.s;ctx.lineCap=ctx.lineJoin='round';
+ if(o.t==='text'){ctx.font=`600 ${o.h}px Inter,Arial,sans-serif`;ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillText(o.text,o.pts[0][0],o.pts[0][1]);if(sel){const w=ctx.measureText(o.text).width;ctx.strokeRect(o.pts[0][0],o.pts[0][1]-o.h,w,o.h*1.2)}return}
+ if(o.t==='pl'){ctx.beginPath();o.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();return}
+ if(o.t==='cloud'){if(o.pts.length<3||preview&&o.pts.length<3){ctx.beginPath();o.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();return}
+  const s=cloudSegs(o.pts,o.arc),acw=!(areaSigned(o.pts)>0);ctx.beginPath();
+  for(let i=0;i<s.length;i++){const p=s[i],q=s[(i+1)%s.length],mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2,rr=Math.hypot(q[0]-p[0],q[1]-p[1])/2,a0=Math.atan2(p[1]-my,p[0]-mx);ctx.moveTo(p[0],p[1]);ctx.arc(mx,my,rr,a0,a0+(acw?-Math.PI:Math.PI),acw)}ctx.stroke()}}
+const areaSigned=pts=>pts.reduce((a,p,i)=>{const q=pts[(i+1)%pts.length];return a+p[0]*q[1]-q[0]*p[1]},0)/2;
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
+function hitCad(x,y){const r=rev(),tol=12/view.s;let best=null,bd=tol;
+ for(const o of r.marks.cad||[]){let d=Infinity;
+  if(o.t==='text'){const p=o.pts[0];if(x>=p[0]-tol&&x<=p[0]+o.h*o.text.length*0.6+tol&&y<=p[1]+tol&&y>=p[1]-o.h-tol)d=0}
+  else{const P=o.pts,n=P.length,closed=o.t==='cloud';for(let i=0;i<(closed?n:n-1);i++)d=Math.min(d,segDist([x,y],P[i],P[(i+1)%n]))}
+  if(d<bd){bd=d;best=o}}return best}
+$('txtOk').onclick=()=>{const t=$('txtVal').value.trim();if(!t)return toast('Type the text first');const r=rev(),hm=+$('txtH').value;
+ addCad({t:'text',pts:[textAt],text:t,h:r.ppm?hm*r.ppm:16/view.s,hm});save();closeModals();ui()};
+
+// ---------- DXF export (our own writer, AutoCAD R12 ASCII) ----------
+function buildDXF(){const s=sheet(),r=rev(),vec=img&&img.vec;
+ const W=(p)=>vec?[p[0]+vec.minX,vec.maxY-p[1]]:[p[0]/(r.ppm||1),-p[1]/(r.ppm||1)];
+ const u=vec?1/vec.unitM:1; // metres -> drawing units
+ const docLen=d=>vec?d:d/(r.ppm||1);
+ const o=[];const g=(c,v)=>{o.push(String(c),typeof v==='number'?(Math.round(v*1e6)/1e6).toString():String(v).replace(/[\r\n]+/g,' '))};
+ const LAY=[['SITE_MARKUP',1],['SITE_CLOUD',1],['SITE_TEXT',1],['SITE_REDLINE',1],['SITE_MEASURE',3],['SITE_PINS',6]];
+ g(0,'SECTION');g(2,'HEADER');g(9,'$ACADVER');g(1,'AC1009');g(0,'ENDSEC');
+ g(0,'SECTION');g(2,'TABLES');
+ g(0,'TABLE');g(2,'LTYPE');g(70,1);g(0,'LTYPE');g(2,'CONTINUOUS');g(70,0);g(3,'Solid line');g(72,65);g(73,0);g(40,0);g(0,'ENDTAB');
+ g(0,'TABLE');g(2,'LAYER');g(70,LAY.length);LAY.forEach(([n,c])=>{g(0,'LAYER');g(2,n);g(70,0);g(62,c);g(6,'CONTINUOUS')});g(0,'ENDTAB');
+ g(0,'ENDSEC');g(0,'SECTION');g(2,'ENTITIES');
+ const poly=(layer,pts,closed,bulge)=>{if(pts.length<2)return;g(0,'POLYLINE');g(8,layer);g(66,1);g(10,0);g(20,0);g(30,0);g(70,closed?1:0);
+  pts.forEach(p=>{const w=W(p);g(0,'VERTEX');g(8,layer);g(10,w[0]);g(20,w[1]);g(30,0);if(bulge)g(42,bulge)});g(0,'SEQEND');g(8,layer)};
+ const text=(layer,p,hgt,str)=>{const w=W(p);g(0,'TEXT');g(8,layer);g(10,w[0]);g(20,w[1]);g(30,0);g(40,hgt);g(1,str)};
+ const hText=hm=>hm*u;
+ (r.marks.cad||[]).forEach(c=>{
+  if(c.t==='pl')poly('SITE_MARKUP',c.pts,false);
+  if(c.t==='text')text('SITE_TEXT',c.pts[0],c.hm?hText(c.hm):docLen(c.h),c.text);
+  if(c.t==='cloud'){const segs=cloudSegs(c.pts,c.arc);const wp=segs.map(W);const a=wp.reduce((s,p,i)=>{const q=wp[(i+1)%wp.length];return s+p[0]*q[1]-q[0]*p[1]},0);poly('SITE_CLOUD',segs,true,a>0?1:-1)}});
+ r.marks.lines.forEach(l=>poly('SITE_REDLINE',l.filter((p,i)=>i%2===0||i===l.length-1),false));
+ r.marks.meas.forEach(m=>{poly('SITE_MEASURE',m.pts,m.t==='area');if(r.ppm)text('SITE_MEASURE',mid(m.pts),hText(0.4),measTxt(m))});
+ r.marks.pins.forEach((p,i)=>{const w=W([p.x,p.y]);g(0,'POINT');g(8,'SITE_PINS');g(10,w[0]);g(20,w[1]);g(30,0);
+  text('SITE_PINS',[p.x,p.y],hText(0.5),`#${i+1} ${p.done?'RESOLVED':'OPEN'} ${p.by}: ${p.note}`);
+  p.replies.forEach((x,k)=>text('SITE_PINS',[p.x,p.y+(vec?(k+1)*0.7/vec.unitM:(k+1)*14)],hText(0.4),`  ${x.by}: ${x.text}`))});
+ g(0,'ENDSEC');g(0,'EOF');return o.join('\r\n')+'\r\n'}
+function saveFile(name,text){
+ const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Filesystem){(async()=>{try{const r=await C.Plugins.Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});await C.Plugins.Share.share({title:name,url:r.uri,dialogTitle:'Send the DXF to the designer'})}catch(e){toast('Could not share: '+e.message)}})();return}
+ const blob=new Blob([text],{type:'application/dxf'});
+ let file=null;try{file=new File([blob],name,{type:'application/dxf'})}catch(e){}
+ if(file&&navigator.canShare&&navigator.canShare({files:[file]})&&matchMedia('(pointer:coarse)').matches){navigator.share({files:[file],title:name}).catch(()=>{});return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+$('dxfBtn').onclick=()=>{const s=sheet(),r=rev();if(!s)return toast('Open a drawing first');
+ const n=(r.marks.cad||[]).length+r.marks.lines.length+r.marks.meas.length+r.marks.pins.length;if(!n)return toast('Nothing to export yet – add edits, pins or measurements');
+ saveFile(`${s.name.replace(/[^\w\- ]+/g,'')}_Rev${r.rev}_site-edits.dxf`,buildDXF());
+ toast(img&&img.vec?'DXF saved – it lines up exactly on the original drawing':'DXF saved')};
+window.__buildDXF=buildDXF;
+
+// ---------- report ----------
+$('copyBtn').onclick=async()=>{const s=sheet(),r=rev();if(!s)return toast('No drawing open');
+ const txt=`${s.name} – Rev ${r.rev}${r.id===latest(s).id?'':' (SUPERSEDED)'}\n`+r.marks.pins.map((p,i)=>`#${i+1} [${p.done?'Resolved':'Open'}] ${p.by}: ${p.note}`+p.replies.map(x=>`\n   ↳ ${x.by}: ${x.text}`).join('')).join('\n')+(r.marks.meas.length?'\n\nMeasurements:\n'+r.marks.meas.map((m,i)=>`${m.t==='area'?'Area':'Length'} ${i+1}: ${measTxt(m)}`).join('\n'):'');
+ try{await navigator.clipboard.writeText(txt);toast('Pin report copied – paste into an email or message')}catch(e){toast('Copy not allowed here')}};
+
+// ---------- start ----------
+const netUI=()=>{$('netStatus').textContent=(navigator.onLine?'Online':'Offline – working from this phone')+(swReady?' · ready offline ✓':'')};let swReady=false;
+addEventListener('online',netUI);addEventListener('offline',netUI);
+const isApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());if(isApp){swReady=true;libre().catch(()=>{})}
+else if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{swReady=true;netUI();libre().catch(()=>{})}).catch(()=>netUI())}
+netUI();
+(async()=>{if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdfjs/pdf.worker.min.js';
+ db=await idb();sheets=(await get('sheets'))||[];
+ if(sheets.length){const s=sheets[sheets.length-1];await open(s.id,latest(s).id)}else ui()})();
+}
+</script>
+</body>
+</html>

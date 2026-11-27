@@ -16,3 +16,13 @@ No customer data or secret keys belong in this repository.
   1. Supabase → Authentication → URL Configuration: set Site URL to the GitHub Pages address and add it under Redirect URLs, so email login links open the new address.
   2. Netlify (Collette's login): delete the lakes-gardener-app site. Leave tf2u-practice alone.
   3. Save the new address to the phone's home screen and log in once.
+
+## Site Pack and Map Quote (added 27 Nov 2026)
+
+- Site Pack (drawings on site): https://thelakesgardener.github.io/lakes-gardener-app/site-pack/
+  - Opens DWG, DXF, PDF and photos of plans; layers, snapping, real-scale measuring, pins with photos and replies, revisions, red pen, CAD line/text/revision-cloud edits, DXF export at true coordinates.
+  - Works offline once opened (installs to the home screen). Drawings are stored in our own format on the device after the first open.
+  - Android test app: https://thelakesgardener.github.io/lakes-gardener-app/site-pack/SitePack.apk (source in `site-pack-android/`).
+  - Third-party parts are listed in `site-pack/lib/THIRD-PARTY.txt` (LibreDWG is GPL-3.0; pdf.js is Apache-2.0).
+- Map Quote (satellite measuring and quotes): https://thelakesgardener.github.io/lakes-gardener-app/map-quote/
+- Both are separate folders; the main app is unchanged.

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Quote – The Lakes Gardener</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--green:#2e5e3e;--green2:#3f7d53;--ink:#1b241e;--muted:#5f6b62;--line:#dfe5e0;--bg:#f5f7f4;--card:#fff;--warn:#b3541e;--ok:#2f7a3d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--green);color:#fff}
+header h1{font-size:17px;margin:0;font-weight:700;flex:1}
+header small{opacity:.8}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 420px;height:calc(100% - 50px)}
+#map{height:100%;background:#cfd8d1}
+.panel{background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;height:100%}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;padding:12px 4px;font:600 14px Inter,sans-serif;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer;min-height:44px}
+.tabs button.on{color:var(--green);border-bottom-color:var(--green)}
+.view{display:none;overflow:auto;padding:14px;flex:1}
+.view.on{display:block}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;font:16px Inter,sans-serif;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+textarea{min-height:64px}
+.row{display:flex;gap:8px;align-items:end}
+.row>*{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;padding:10px 14px;min-height:44px;font:600 14px Inter,sans-serif;cursor:pointer;background:var(--green);color:#fff}
+.btn.alt{background:#e8efe9;color:var(--green)}
+.btn.warn{background:#f6e6dc;color:var(--warn)}
+.btn.small{min-height:36px;padding:6px 10px;font-size:13px}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9cc7a6;outline-offset:1px}
+.toolbar{position:absolute;z-index:500;top:10px;left:56px;right:10px;display:flex;flex-wrap:wrap;gap:6px}
+.toolbar .search{flex:1 1 220px;display:flex;gap:6px;background:#fff;border-radius:10px;padding:4px;box-shadow:0 2px 8px #0003}
+.toolbar .search input{border:0}
+.drawbar{position:absolute;z-index:500;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;background:#fff;padding:8px;border-radius:12px;box-shadow:0 2px 10px #0004;max-width:calc(100% - 20px)}
+.drawbar .hint{flex-basis:100%;text-align:center;font-size:13px;color:var(--muted)}
+.mapwrap{position:relative;height:100%}
+.area{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.area h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:3px;flex:none}
+.meas{font-size:22px;font-weight:700;margin:4px 0}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px}
+.badge.ok{background:#e1f1e4;color:var(--ok)}.badge.warn{background:#f8e4d8;color:var(--warn)}
+.svc{display:grid;grid-template-columns:auto minmax(0,1fr) 64px;gap:6px;align-items:center;font-size:14px;margin:4px 0}
+.svc input[type=checkbox]{width:20px;height:20px}
+.svc input[type=number]{padding:5px 6px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.total{font-size:26px;font-weight:700;color:var(--green)}
+.note{font-size:13px;color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:24px 8px}
+.saved{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;z-index:9999;display:none}
+#doc{display:none}
+@media(max-width:860px){
+ .app{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}
+ .panel{border-left:0;border-top:1px solid var(--line);height:auto;min-height:45vh}
+ .toolbar{left:52px}
+}
+@media print{
+ body{background:#fff}
+ header,.app,.toast{display:none!important}
+ #doc{display:block;padding:10mm;font-size:12pt}
+ #doc h2{color:var(--green);margin:0 0 4px}
+ #doc table{font-size:11pt}
+}
+</style>
+</head>
+<body>
+<header><h1>Map Quote <small>· <span id="bizName">The Lakes Gardener</span></small></h1></header>
+<div class="app">
+ <div class="mapwrap">
+  <div id="map"></div>
+  <div class="toolbar">
+   <form class="search" id="searchForm"><input id="q" placeholder="Postcode or address, e.g. LA23 1AB" aria-label="Search address"><button class="btn small">Find</button></form>
+   <button class="btn small alt" id="layerBtn" type="button">Street map</button>
+  </div>
+  <div class="drawbar" id="drawbar">
+   <button class="btn small" data-new="lawn" type="button">+ Lawn</button>
+   <button class="btn small" data-new="bed" type="button">+ Bed / border</button>
+   <button class="btn small" data-new="hard" type="button">+ Hard surface</button>
+   <button class="btn small" data-new="hedge" type="button">+ Hedge / edge</button>
+   <div class="hint" id="hint">Find the property, then add an area and tap round its edge.</div>
+  </div>
+ </div>
+ <div class="panel">
+  <div class="tabs" role="tablist">
+   <button class="on" data-tab="areas">Areas</button><button data-tab="quote">Quote</button><button data-tab="prices">Prices</button><button data-tab="saved">Saved</button>
+  </div>
+  <section class="view on" id="v-areas"><div id="areaList"></div></section>
+  <section class="view" id="v-quote">
+   <label for="client">Client name</label><input id="client" placeholder="Client name">
+   <label for="addr">Property address</label><input id="addr" placeholder="Address">
+   <div class="row">
+    <div><label for="vat">VAT</label><select id="vat"><option value="0">Not VAT registered</option><option value="20">Add VAT 20%</option></select></div>
+    <div><label for="tol">Price-change tolerance</label><select id="tol"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></div>
+   </div>
+   <div id="quoteOut"></div>
+   <label for="wording">Estimate wording</label>
+   <textarea id="wording">Estimate based on aerial measurement, confirmed on first visit. If the measured area differs by more than the stated tolerance, the price will be adjusted and agreed with you before work goes ahead.</textarea>
+   <div class="row" style="margin-top:12px;flex-wrap:wrap">
+    <button class="btn" id="saveBtn" type="button">Save quote</button>
+    <button class="btn alt" id="printBtn" type="button">Print / PDF</button>
+    <button class="btn alt" id="copyBtn" type="button">Copy text</button>
+    <button class="btn alt" id="newBtn" type="button">New quote</button>
+   </div>
+  </section>
+  <section class="view" id="v-prices">
+   <p class="note">Example rates only – set your own. Saved on this device.</p>
+   <label for="biz">Business name</label><input id="biz">
+   <label for="minc">Minimum charge per visit (£)</label><input id="minc" type="number" step="0.5">
+   <div id="priceList"></div>
+   <button class="btn alt" id="resetPrices" type="button" style="margin-top:10px">Reset to examples</button>
+  </section>
+  <section class="view" id="v-saved"><div id="savedList"></div>
+   <p class="note">Export saves all quotes as a file ready to import into the app later.</p>
+   <button class="btn alt" id="exportBtn" type="button">Export all (JSON)</button>
+  </section>
+ </div>
+</div>
+<div id="doc"></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const TYPES={
+ lawn:{name:'Lawn',unit:'m²',color:'#7ed957'},
+ bed:{name:'Bed / border',unit:'m²',color:'#e0a43a'},
+ hard:{name:'Hard surface',unit:'m²',color:'#9fb4c7'},
+ hedge:{name:'Hedge / edge',unit:'m',color:'#2fa36b'}
+};
+const DEFAULT_PRICES={
+ minCharge:30, biz:'The Lakes Gardener',
+ services:[
+  {id:'mow',type:'lawn',name:'Mowing (per cut)',rate:0.06,visits:26},
+  {id:'feed',type:'lawn',name:'Feed & weed treatment',rate:0.08,visits:4},
+  {id:'moss',type:'lawn',name:'Moss control',rate:0.07,visits:1},
+  {id:'scar',type:'lawn',name:'Scarifying',rate:0.35,visits:1},
+  {id:'aer',type:'lawn',name:'Hollow-tine aeration',rate:0.30,visits:1},
+  {id:'over',type:'lawn',name:'Overseeding',rate:0.25,visits:1},
+  {id:'turf',type:'lawn',name:'New turf (supply & lay)',rate:14,visits:1},
+  {id:'weed',type:'bed',name:'Weeding',rate:0.80,visits:6},
+  {id:'mulch',type:'bed',name:'Mulching (bark, 5 cm)',rate:7,visits:1},
+  {id:'wash',type:'hard',name:'Pressure washing',rate:3,visits:1},
+  {id:'hweed',type:'hard',name:'Weed treatment',rate:0.15,visits:3},
+  {id:'hedge',type:'hedge',name:'Hedge cutting (per m)',rate:3,visits:2},
+  {id:'edge',type:'hedge',name:'Lawn edging (per m)',rate:0.50,visits:8}
+ ]};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let prices=store.get('mq_prices',structuredClone(DEFAULT_PRICES));
+let areas=[], drawing=null, quoteId=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp=n=>'£'+(Math.round(n*100)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2200)};
+
+// ---- map
+const map=L.map('map',{zoomControl:true}).setView([54.38,-2.91],15);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
+const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'© OpenStreetMap contributors'});
+let onSat=true;
+$('layerBtn').onclick=()=>{onSat=!onSat;if(onSat){map.removeLayer(street);sat.addTo(map)}else{map.removeLayer(sat);street.addTo(map)}$('layerBtn').textContent=onSat?'Street map':'Satellite'};
+
+// ---- geometry (local flat projection, accurate at garden scale)
+function proj(pts){const lat0=pts.reduce((a,p)=>a+p.lat,0)/pts.length*Math.PI/180,R=6371008.8;return pts.map(p=>[R*p.lng*Math.PI/180*Math.cos(lat0),R*p.lat*Math.PI/180])}
+function polyArea(pts){if(pts.length<3)return 0;const q=proj(pts);let s=0;for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];s+=a[0]*b[1]-b[0]*a[1]}return Math.abs(s)/2}
+function lineLen(pts){const q=proj(pts);let s=0;for(let i=1;i<q.length;i++)s+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);return s}
+const measure=a=>a.type==='hedge'?lineLen(a.pts):polyArea(a.pts);
+
+// ---- search: UK postcodes via postcodes.io, else OpenStreetMap
+$('searchForm').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;
+ try{
+  const pc=q.replace(/\s+/g,'').toUpperCase();
+  if(/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(pc)){
+   const r=await fetch('https://api.postcodes.io/postcodes/'+encodeURIComponent(pc));const j=await r.json();
+   if(j.result){map.setView([j.result.latitude,j.result.longitude],19);if(!$('addr').value)$('addr').value=q.toUpperCase();return}
+  }
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=gb&q='+encodeURIComponent(q));const j=await r.json();
+  if(j[0]){map.setView([+j[0].lat,+j[0].lon],19);if(!$('addr').value)$('addr').value=q}else toast('Address not found – try the postcode');
+ }catch(err){toast('Search unavailable – check your connection')}
+};
+
+// ---- drawing
+function startDraw(type){
+ if(drawing)finishDraw();
+ const a={id:Date.now(),type,name:TYPES[type].name+' '+(areas.filter(x=>x.type===type).length+1),pts:[],confirmed:'',svc:{}};
+ prices.services.filter(s=>s.type===type).forEach((s,i)=>{if(i===0)a.svc[s.id]={on:true,visits:s.visits}});
+ drawing=a;areas.push(a);renderLayer(a);
+ $('hint').textContent=type==='hedge'?'Tap along the hedge or edge, then tap Finish.':'Tap round the edge of the area, then tap Finish.';
+ setDrawButtons();
+}
+function finishDraw(){if(!drawing)return;const a=drawing;drawing=null;
+ if((a.type==='hedge'&&a.pts.length<2)||(a.type!=='hedge'&&a.pts.length<3)){removeArea(a.id);toast('Not enough points – area removed')}
+ $('hint').textContent='Drag the white dots to adjust. Add another area or open the Quote tab.';setDrawButtons();renderAll()}
+function setDrawButtons(){
+ const bar=$('drawbar');bar.querySelectorAll('[data-act]').forEach(b=>b.remove());
+ if(drawing){[['undo','Undo point','alt'],['finish','Finish','']].forEach(([act,txt,cls])=>{const b=document.createElement('button');b.type='button';b.className='btn small '+cls;b.dataset.act=act;b.textContent=txt;bar.insertBefore(b,$('hint'))})}
+}
+$('drawbar').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.new)startDraw(t.dataset.new);
+ if(t.dataset.act==='finish')finishDraw();
+ if(t.dataset.act==='undo'&&drawing){drawing.pts.pop();renderLayer(drawing);renderAll()}});
+map.on('click',e=>{if(!drawing)return;drawing.pts.push(e.latlng);renderLayer(drawing);renderAll()});
+
+const layers={};
+function renderLayer(a){
+ if(layers[a.id]){layers[a.id].shape.remove();layers[a.id].handles.forEach(h=>h.remove());layers[a.id].label.remove()}
+ const c=TYPES[a.type].color;
+ const shape=a.type==='hedge'?L.polyline(a.pts,{color:c,weight:6}):L.polygon(a.pts,{color:c,weight:3,fillOpacity:.35});
+ shape.addTo(map);
+ const handles=a.pts.map((p,i)=>{const m=L.marker(p,{draggable:true,icon:L.divIcon({className:'',html:'<div style="width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid '+c+'"></div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(map);
+  m.on('drag',ev=>{a.pts[i]=ev.target.getLatLng();shape.setLatLngs(a.pts);label.setLatLng(centre(a));label.setContent(lbl(a));renderAll(true)});
+  m.on('dragend',()=>renderAll());return m});
+ const label=L.tooltip({permanent:true,direction:'center',className:''}).setLatLng(a.pts.length?centre(a):map.getCenter()).setContent(lbl(a));
+ if(a.pts.length)label.addTo(map);
+ layers[a.id]={shape,handles,label};
+}
+const centre=a=>{const n=a.pts.length;return L.latLng(a.pts.reduce((s,p)=>s+p.lat,0)/n,a.pts.reduce((s,p)=>s+p.lng,0)/n)};
+const fmt=a=>{const v=measure(a);return (a.type==='hedge'?v.toFixed(1):Math.round(v))+' '+TYPES[a.type].unit};
+const lbl=a=>esc(a.name)+': '+fmt(a);
+function removeArea(id){const l=layers[id];if(l){l.shape.remove();l.handles.forEach(h=>h.remove());l.label.remove();delete layers[id]}areas=areas.filter(a=>a.id!==id)}
+
+// ---- quantity used for pricing (confirmed on site if entered)
+function qty(a){const est=measure(a),conf=parseFloat(a.confirmed);const tol=+$('tol').value/100;
+ if(!(conf>0))return{q:est,est,state:'est'};
+ const diff=(conf-est)/est;return Math.abs(diff)<=tol?{q:est,est,conf,diff,state:'within'}:{q:conf,est,conf,diff,state:'adjust'}}
+
+// ---- areas panel
+function renderAreas(){
+ if(!areas.length){$('areaList').innerHTML='<div class="empty">No areas yet.<br>Search for the property, then use <b>+ Lawn</b>, <b>+ Bed</b>, <b>+ Hard surface</b> or <b>+ Hedge</b> on the map.</div>';return}
+ $('areaList').innerHTML=areas.map(a=>{const Q=qty(a),u=TYPES[a.type].unit;
+  const svcs=prices.services.filter(s=>s.type===a.type).map(s=>{const v=a.svc[s.id]||{on:false,visits:s.visits};
+   return `<div class="svc"><input type="checkbox" data-a="${a.id}" data-s="${s.id}" data-k="on" ${v.on?'checked':''} aria-label="${esc(s.name)}"><span>${esc(s.name)} <span class="note">${gbp(s.rate)}/${u}</span></span><input type="number" min="1" data-a="${a.id}" data-s="${s.id}" data-k="visits" value="${v.visits}" title="Visits per year" aria-label="Visits per year"></div>`}).join('');
+  const badge=Q.state==='est'?'':Q.state==='within'?`<span class="badge ok">On site ${Q.conf} ${u} – within tolerance, price held</span>`:`<span class="badge warn">On site ${Q.conf} ${u} (${Q.diff>0?'+':''}${Math.round(Q.diff*100)}%) – price adjusted</span>`;
+  return `<div class="area"><h3><span class="dot" style="background:${TYPES[a.type].color}"></span><input value="${esc(a.name)}" data-a="${a.id}" data-k="name" aria-label="Area name" style="padding:4px 6px"></h3>
+   <div class="meas">${fmt(a)} <span class="note">from map</span></div>
+   <label>Measured on first visit (${u})</label><input type="number" step="0.1" placeholder="Leave blank until surveyed" data-a="${a.id}" data-k="confirmed" value="${esc(a.confirmed)}">
+   ${badge}
+   <div style="margin-top:8px"><div class="note">Services · visits per year</div>${svcs}</div>
+   <div class="row" style="margin-top:6px"><button class="btn small alt" data-zoom="${a.id}" type="button">Show on map</button><button class="btn small warn" data-del="${a.id}" type="button">Delete</button></div></div>`}).join('');
+}
+$('areaList').addEventListener('input',e=>{const t=e.target,a=areas.find(x=>x.id==t.dataset.a);if(!a)return;
+ if(t.dataset.s){a.svc[t.dataset.s]=a.svc[t.dataset.s]||{on:false,visits:1};a.svc[t.dataset.s][t.dataset.k]=t.type==='checkbox'?t.checked:Math.max(1,+t.value||1)}
+ else a[t.dataset.k]=t.value;
+ if(t.dataset.k==='name')renderLayer(a);
+ renderQuote();if(t.dataset.k==='confirmed'&&e.type==='input')clearTimeout(t._h),t._h=setTimeout(renderAreas,700)});
+$('areaList').addEventListener('change',e=>{if(e.target.type==='checkbox')renderQuote()});
+$('areaList').addEventListener('click',e=>{const z=e.target.dataset.zoom,d=e.target.dataset.del;
+ if(z){const l=layers[z];if(l)map.fitBounds(l.shape.getBounds(),{maxZoom:20})}
+ if(d){removeArea(+d);renderAll()}});
+
+// ---- quote
+function lines(){const out=[];areas.forEach(a=>{const Q=qty(a),u=TYPES[a.type].unit;
+ prices.services.filter(s=>s.type===a.type).forEach(s=>{const v=a.svc[s.id];if(!v||!v.on)return;
+  const per=Q.q*s.rate;out.push({area:a.name,svc:s.name,qty:Q.q,u,rate:s.rate,visits:v.visits,per,year:per*v.visits})})});return out}
+function totals(){const L=lines();const minC=+prices.minCharge||0;
+ const perVisitRaw=L.reduce((s,l)=>s+l.per,0);
+ const year=L.reduce((s,l)=>s+Math.max(l.per,0)*l.visits,0);
+ const vat=+$('vat').value/100;return{L,perVisitRaw,year,vat,vatAmt:year*vat,grand:year*(1+vat),minC}}
+function qtyTxt(l){return (l.u==='m'?l.qty.toFixed(1):Math.round(l.qty))+' '+l.u}
+function renderQuote(){const T=totals();
+ if(!T.L.length){$('quoteOut').innerHTML='<div class="empty">Draw an area and tick at least one service to build the quote.</div>';return}
+ const low=T.L.filter(l=>l.per<T.minC);
+ $('quoteOut').innerHTML=`<table class="stack" style="margin-top:12px"><thead><tr><th>Work</th><th class="n">Each visit</th><th class="n">Visits</th><th class="n">Per year</th></tr></thead><tbody>
+ ${T.L.map(l=>`<tr><td>${esc(l.svc)}<br><span class="note">${esc(l.area)} · ${qtyTxt(l)} @ ${gbp(l.rate)}</span></td><td class="n">${gbp(l.per)}</td><td class="n">${l.visits}</td><td class="n">${gbp(l.year)}</td></tr>`).join('')}
+ </tbody></table>
+ ${T.vat?`<p class="note" style="text-align:right">Subtotal ${gbp(T.year)} · VAT ${gbp(T.vatAmt)}</p>`:''}
+ <p style="text-align:right;margin:8px 0">Estimated annual total<br><span class="total">${gbp(T.grand)}</span></p>
+ ${low.length?`<p class="note" style="color:var(--warn)">${low.length} item(s) are below your ${gbp(T.minC)} minimum per visit – consider combining visits or charging the minimum.</p>`:''}`;
+}
+['vat','tol','client','addr','wording'].forEach(id=>$(id).addEventListener('input',()=>{renderQuote();if(id==='tol')renderAreas()}));
+
+// ---- prices
+function renderPrices(){$('biz').value=prices.biz;$('minc').value=prices.minCharge;$('bizName').textContent=prices.biz;
+ $('priceList').innerHTML=Object.keys(TYPES).map(t=>`<h4 style="margin:16px 0 4px">${TYPES[t].name} <span class="note">(per ${TYPES[t].unit})</span></h4>`+
+  prices.services.filter(s=>s.type===t).map(s=>`<div class="row" style="margin:4px 0"><span style="flex:2">${esc(s.name)}</span><input type="number" step="0.01" data-p="${s.id}" data-k="rate" value="${s.rate}" aria-label="Rate"><input type="number" step="1" data-p="${s.id}" data-k="visits" value="${s.visits}" aria-label="Default visits" title="Default visits per year"></div>`).join('')).join('')}
+$('priceList').addEventListener('input',e=>{const s=prices.services.find(x=>x.id===e.target.dataset.p);if(!s)return;s[e.target.dataset.k]=+e.target.value||0;store.set('mq_prices',prices);renderQuote();renderAreas()});
+$('biz').oninput=e=>{prices.biz=e.target.value;$('bizName').textContent=prices.biz;store.set('mq_prices',prices)};
+$('minc').oninput=e=>{prices.minCharge=+e.target.value||0;store.set('mq_prices',prices);renderQuote()};
+$('resetPrices').onclick=()=>{prices=structuredClone(DEFAULT_PRICES);store.set('mq_prices',prices);renderPrices();renderAll()};
+
+// ---- save / load / export / print / copy
+const snapshot=()=>({id:quoteId||Date.now(),saved:new Date().toISOString(),client:$('client').value,addr:$('addr').value,vat:$('vat').value,tol:$('tol').value,wording:$('wording').value,
+ areas:areas.map(a=>({...a,pts:a.pts.map(p=>[p.lat,p.lng]),measured_from_map:+measure(a).toFixed(2)})),total:+totals().grand.toFixed(2)});
+function saved(){return store.get('mq_quotes',[])}
+$('saveBtn').onclick=()=>{if(!areas.length)return toast('Nothing to save yet');const s=snapshot();quoteId=s.id;const all=saved().filter(x=>x.id!==s.id);all.unshift(s);store.set('mq_quotes',all);renderSaved();toast('Quote saved on this device')};
+function load(s){areas.forEach(a=>removeArea(a.id));areas=s.areas.map(a=>({...a,pts:a.pts.map(p=>L.latLng(p[0],p[1]))}));quoteId=s.id;
+ ['client','addr','vat','tol','wording'].forEach(k=>$(k).value=s[k]??$(k).value);areas.forEach(renderLayer);
+ const g=L.featureGroup(Object.values(layers).map(l=>l.shape));if(areas.length)map.fitBounds(g.getBounds(),{maxZoom:20});renderAll();tab('quote')}
+function renderSaved(){const all=saved();$('savedList').innerHTML=all.length?all.map(s=>`<div class="saved"><div><b>${esc(s.client||'Unnamed client')}</b><br><span class="note">${esc(s.addr)} · ${new Date(s.saved).toLocaleDateString('en-GB')} · ${gbp(s.total)}/yr</span></div><div><button class="btn small alt" data-load="${s.id}" type="button">Open</button> <button class="btn small warn" data-rm="${s.id}" type="button">✕</button></div></div>`).join(''):'<div class="empty">No saved quotes yet.</div>'}
+$('savedList').addEventListener('click',e=>{const l=e.target.dataset.load,r=e.target.dataset.rm;
+ if(l)load(saved().find(s=>s.id==l));
+ if(r){store.set('mq_quotes',saved().filter(s=>s.id!=r));renderSaved()}});
+$('newBtn').onclick=()=>{areas.forEach(a=>removeArea(a.id));areas=[];quoteId=null;$('client').value='';$('addr').value='';renderAll();tab('areas')};
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(saved(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='map-quotes.json';a.click()};
+function quoteText(){const T=totals();return `${prices.biz} – Estimate\nClient: ${$('client').value}\nProperty: ${$('addr').value}\n\n`+
+ T.L.map(l=>`${l.svc} (${l.area}, ${qtyTxt(l)}): ${gbp(l.per)} per visit × ${l.visits} = ${gbp(l.year)}`).join('\n')+
+ (T.vat?`\nVAT: ${gbp(T.vatAmt)}`:'')+`\n\nEstimated annual total: ${gbp(T.grand)}\n\n${$('wording').value} Tolerance: ${$('tol').value}%.`}
+$('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(quoteText());toast('Quote copied')}catch(e){toast('Copy not allowed here')}};
+$('printBtn').onclick=()=>{const T=totals();if(!T.L.length)return toast('Build a quote first');
+ $('doc').innerHTML=`<h2>${esc(prices.biz)}</h2><p><b>Estimate</b> · ${new Date().toLocaleDateString('en-GB')}</p><p>Client: ${esc($('client').value)}<br>Property: ${esc($('addr').value)}</p>
+ <table><thead><tr><th>Work</th><th>Area</th><th class="n">Each visit</th><th class="n">Visits/yr</th><th class="n">Per year</th></tr></thead><tbody>${T.L.map(l=>`<tr><td>${esc(l.svc)}</td><td>${esc(l.area)} (${qtyTxt(l)})</td><td class="n">${gbp(l.per)}</td><td class="n">${l.visits}</td><td class="n">${gbp(l.year)}</td></tr>`).join('')}</tbody></table>
+ ${T.vat?`<p style="text-align:right">Subtotal ${gbp(T.year)}<br>VAT 20% ${gbp(T.vatAmt)}</p>`:''}<p style="text-align:right;font-size:16pt"><b>Estimated annual total ${gbp(T.grand)}</b></p>
+ <p>${esc($('wording').value)} Tolerance: ${esc($('tol').value)}%.</p>`;window.print()};
+
+// ---- tabs + render
+function tab(n){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n))}
+document.querySelector('.tabs').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab)};
+function renderAll(light){areas.forEach(a=>{const l=layers[a.id];if(l&&a.pts.length){l.label.setLatLng(centre(a)).setContent(lbl(a));if(!map.hasLayer(l.label))l.label.addTo(map)}});
+ if(!light)renderAreas();renderQuote()}
+renderPrices();renderSaved();renderAll();
+}
+</script>
+</body>
+</html>
