@@ -2,16 +2,18 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Map Quote – The Lakes Gardener</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--green:#2e5e3e;--green2:#3f7d53;--ink:#1b241e;--muted:#5f6b62;--line:#dfe5e0;--bg:#f5f7f4;--card:#fff;--warn:#b3541e;--ok:#2f7a3d}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
-header{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--green);color:#fff}
+header{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:var(--green);color:#fff}
+header a{color:#fff;text-decoration:none;font-size:20px;font-weight:700}
 header h1{font-size:17px;margin:0;font-weight:700;flex:1}
 header small{opacity:.8}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 420px;height:calc(100% - 50px)}
@@ -35,8 +37,15 @@ textarea{min-height:64px}
 .toolbar{position:absolute;z-index:500;top:10px;left:56px;right:10px;display:flex;flex-wrap:wrap;gap:6px}
 .toolbar .search{flex:1 1 220px;display:flex;gap:6px;background:#fff;border-radius:10px;padding:4px;box-shadow:0 2px 8px #0003}
 .toolbar .search input{border:0}
-.drawbar{position:absolute;z-index:500;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;background:#fff;padding:8px;border-radius:12px;box-shadow:0 2px 10px #0004;max-width:calc(100% - 20px)}
-.drawbar .hint{flex-basis:100%;text-align:center;font-size:13px;color:var(--muted)}
+.drawbar{position:absolute;z-index:500;bottom:28px;left:10px;display:flex;gap:6px;align-items:flex-end}
+.drawbar>.btn,.addwrap>.btn{box-shadow:0 2px 8px #0004}
+.addwrap{position:relative}
+.addmenu{position:absolute;bottom:calc(100% + 6px);left:0;background:#fff;border-radius:12px;box-shadow:0 4px 16px #0005;padding:6px;display:flex;flex-direction:column;min-width:180px}
+.addmenu button{border:0;background:none;text-align:left;padding:12px;font:600 15px Inter,sans-serif;border-radius:8px;cursor:pointer;display:flex;gap:10px;align-items:center;color:var(--ink)}
+.addmenu button:hover,.addmenu button:focus-visible{background:#e8efe9;outline:none}
+.addmenu i{width:14px;height:14px;border-radius:3px;flex:none}
+.hint{position:absolute;z-index:450;left:50%;transform:translateX(-50%);top:62px;max-width:calc(100% - 80px);background:#1b241ecc;color:#fff;font-size:13px;padding:6px 12px;border-radius:20px;pointer-events:none;text-align:center}
+.hint:empty{display:none}
 .mapwrap{position:relative;height:100%}
 .area{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
 .area h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
@@ -71,7 +80,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </style>
 </head>
 <body>
-<header><h1>Map Quote <small>· <span id="bizName">The Lakes Gardener</span></small></h1></header>
+<header><a href="../hub/" title="All tools">☰</a><h1>Map Quote <small>· <span id="bizName">The Lakes Gardener</span></small></h1></header>
 <div class="app">
  <div class="mapwrap">
   <div id="map"></div>
@@ -79,12 +88,15 @@ td.n,th.n{text-align:right;white-space:nowrap}
    <form class="search" id="searchForm"><input id="q" placeholder="Postcode or address, e.g. LA23 1AB" aria-label="Search address"><button class="btn small">Find</button></form>
    <button class="btn small alt" id="layerBtn" type="button">Street map</button>
   </div>
+  <div class="hint" id="hint">Find the property, then tap + Add area.</div>
   <div class="drawbar" id="drawbar">
-   <button class="btn small" data-new="lawn" type="button">+ Lawn</button>
-   <button class="btn small" data-new="bed" type="button">+ Bed / border</button>
-   <button class="btn small" data-new="hard" type="button">+ Hard surface</button>
-   <button class="btn small" data-new="hedge" type="button">+ Hedge / edge</button>
-   <div class="hint" id="hint">Find the property, then add an area and tap round its edge.</div>
+   <div class="addwrap"><button class="btn small" id="addBtn" type="button" aria-haspopup="true" aria-expanded="false">+ Add area ▾</button>
+    <div class="addmenu" id="addMenu" hidden>
+     <button data-new="lawn" type="button"><i style="background:#7ed957"></i>Lawn</button>
+     <button data-new="bed" type="button"><i style="background:#e0a43a"></i>Bed / border</button>
+     <button data-new="hard" type="button"><i style="background:#9fb4c7"></i>Hard surface</button>
+     <button data-new="hedge" type="button"><i style="background:#2fa36b"></i>Hedge / edge</button>
+    </div></div>
   </div>
  </div>
  <div class="panel">
@@ -195,13 +207,16 @@ function startDraw(type){
 }
 function finishDraw(){if(!drawing)return;const a=drawing;drawing=null;
  if((a.type==='hedge'&&a.pts.length<2)||(a.type!=='hedge'&&a.pts.length<3)){removeArea(a.id);toast('Not enough points – area removed')}
- $('hint').textContent='Drag the white dots to adjust. Add another area or open the Quote tab.';setDrawButtons();renderAll()}
+ $('hint').textContent=areas.length?'Drag the white dots to adjust. Add another area or open Quote.':'Tap + Add area to start.';setDrawButtons();renderAll()}
 function setDrawButtons(){
  const bar=$('drawbar');bar.querySelectorAll('[data-act]').forEach(b=>b.remove());
- if(drawing){[['undo','Undo point','alt'],['finish','Finish','']].forEach(([act,txt,cls])=>{const b=document.createElement('button');b.type='button';b.className='btn small '+cls;b.dataset.act=act;b.textContent=txt;bar.insertBefore(b,$('hint'))})}
+ if(drawing){[['undo','Undo point','alt'],['finish','Finish','']].forEach(([act,txt,cls])=>{const b=document.createElement('button');b.type='button';b.className='btn small '+cls;b.dataset.act=act;b.textContent=txt;bar.appendChild(b)})}
 }
+const menu=(open)=>{$('addMenu').hidden=!open;$('addBtn').setAttribute('aria-expanded',open)};
+map.on('click',()=>menu(false));
 $('drawbar').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
- if(t.dataset.new)startDraw(t.dataset.new);
+ if(t.id==='addBtn'){menu($('addMenu').hidden);return}
+ if(t.dataset.new){menu(false);startDraw(t.dataset.new)}
  if(t.dataset.act==='finish')finishDraw();
  if(t.dataset.act==='undo'&&drawing){drawing.pts.pop();renderLayer(drawing);renderAll()}});
 map.on('click',e=>{if(!drawing)return;drawing.pts.push(e.latlng);renderLayer(drawing);renderAll()});
