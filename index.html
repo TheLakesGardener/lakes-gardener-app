@@ -1720,7 +1720,7 @@ function showLogin(msg){
   <div class="actions"><button class="btn primary" type="submit">Email me a sign-in link</button></div>${msg?`<p style="margin-top:14px">${esc(msg)}</p>`:''}</form>`;
   $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const f=e.target,btn=f.querySelector('button');btn.disabled=true;
     const email=String(new FormData(f).get('email')).trim();
-    const{error}=await SB.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
+    const{error}=await SB.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:false}});
     if(error){btn.disabled=false;toast(error.message);return;}
     f.innerHTML=`<h2>Check your email</h2><p>We’ve sent a sign-in link to <strong>${esc(email)}</strong>. Tap it and the app will open signed in. It can take a minute to arrive, so check your spam folder too.</p><div class="actions"><button class="btn" type="button" onclick="location.reload()">Use a different email</button></div>`;
   },true);

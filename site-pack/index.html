@@ -161,6 +161,8 @@ aside h2{font-size:15px;margin:14px 0 8px}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Photos are always JPEG/PNG data URLs made on the phone; anything else (e.g. a tampered synced row) is dropped.
+const safeImg=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(s)?s:'';
 const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2400)};
 const fmtM=m=>m<1?Math.round(m*100)+' cm':m.toFixed(2)+' m';
 const fmtA=a=>a.toFixed(a<10?2:1)+' m²';
@@ -249,7 +251,7 @@ let pending=null;
 $('fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;pending=f;
  const kind=/\.pdf$/i.test(f.name)?'pdf':/\.dxf$/i.test(f.name)?'dxf':/\.dwg$/i.test(f.name)?'dwg':'img';
  pending.kind=kind;
- $('upSheet').innerHTML='<option value="">+ New drawing</option>'+sheets.map(s=>`<option value="${s.id}">${esc(s.name)} (now Rev ${esc(latest(s).rev)})</option>`).join('');
+ $('upSheet').innerHTML='<option value="">+ New drawing</option>'+sheets.map(s=>`<option value="${esc(s.id)}">${esc(s.name)} (now Rev ${esc(latest(s).rev)})</option>`).join('');
  $('upSheet').value=cur.sheet&&sheets.some(s=>s.name===f.name.replace(/\.[^.]+$/,''))?cur.sheet:'';
  $('upName').value=f.name.replace(/\.[^.]+$/,'');$('dxfUnitsWrap').hidden=!(kind==='dxf'||kind==='dwg');$('dxfUnits').value='';syncUp();$('mUpload').classList.add('on')};
 function syncUp(){const s=sheets.find(x=>x.id===$('upSheet').value);$('newNameWrap').hidden=!!s;
@@ -317,7 +319,7 @@ new ResizeObserver(()=>draw()).observe(stage);
 
 // ---------- panel ----------
 function ui(){
- $('sheetSel').innerHTML=sheets.length?sheets.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join(''):'<option>No drawings yet</option>';
+ $('sheetSel').innerHTML=sheets.length?sheets.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''):'<option>No drawings yet</option>';
  if(cur.sheet)$('sheetSel').value=cur.sheet;
  const s=sheet(),r=rev();const bar=$('revbar');
  if(!s){bar.hidden=true;$('pins').innerHTML='';$('revs').innerHTML='';return}
@@ -326,20 +328,20 @@ function ui(){
  renderLayers();
  $('scaleInfo').innerHTML=img&&img.vec?`<b style="color:var(--green)">Real scale from the drawing</b> · units: ${img.vec.unitM===1?'metres':img.vec.unitM===0.001?'millimetres':img.vec.unitM===0.01?'centimetres':img.vec.unitM+' m'} · measuring snaps to line ends and points`:r.ppm?`Scale set · 1 m = ${r.ppm.toFixed(1)} px on this drawing`:`<b style="color:var(--amber)">Scale not set</b> – use the Scale tool to measure.`;
  const P=r.marks.pins;$('pinCount').textContent=P.length?`(${P.filter(p=>!p.done).length} open)`:'';
- $('pins').innerHTML=P.length?P.map((p,i)=>`<div class="pin ${p.id===selPin?'sel':''}" data-pin="${p.id}">
+ $('pins').innerHTML=P.length?P.map((p,i)=>`<div class="pin ${p.id===selPin?'sel':''}" data-pin="${esc(p.id)}">
   <div class="h"><span class="num ${p.done?'done':''}">${i+1}</span><span style="flex:1">${esc(p.note)}</span><span class="chip">${p.done?'Resolved':'Open'}</span></div>
   <div class="meta">${p.grid?esc(p.grid)+'<br>':''}${esc(p.by)} · ${new Date(p.time).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})}</div>
-  ${p.photo?`<img src="${p.photo}" alt="Pin photo">`:''}
-  ${p.replies.map(x=>`<div class="reply"><b>${esc(x.by)}:</b> ${esc(x.text)}</div>`).join('')}
+  ${safeImg(p.photo)?`<img src="${esc(safeImg(p.photo))}" alt="Pin photo">`:''}
+  ${(p.replies||[]).map(x=>`<div class="reply"><b>${esc(x.by)}:</b> ${esc(x.text)}</div>`).join('')}
   ${p.id===selPin?`<div class="row"><select data-rby style="flex:1"><option>Office</option><option>Designer</option><option>Site</option><option>Client</option></select><input data-rtext placeholder="Reply…" style="flex:2"></div>
   <div class="row"><button class="btn pri" type="button" data-reply>Reply</button><button class="btn" type="button" data-done>${p.done?'Reopen':'Mark resolved'}</button><button class="btn" type="button" data-del>Delete</button></div>`:''}
  </div>`).join(''):'<p class="note">Tap <b>Pin</b>, then tap the drawing to flag something for the office or designer.</p>';
  const C=r.marks.cad||[];r.marks.cad=C;const M=r.marks.meas;const cadTxt=C.length?`<div class="row"><span>Site edits: ${C.filter(o=>o.t==='pl').length} line(s), ${C.filter(o=>o.t==='text').length} text, ${C.filter(o=>o.t==='cloud').length} cloud(s)</span></div>`:'';$('marks').innerHTML=cadTxt+((M.length||r.marks.lines.length)?M.map((m,i)=>`<div class="revs"><div><span>${m.t==='area'?'Area':'Length'} ${i+1}: <b>${measTxt(m)}</b></span><button class="btn" type="button" data-mdel="${i}">✕</button></div></div>`).join('')+(r.marks.lines.length?`<div class="row"><span>${r.marks.lines.length} red pen mark(s)</span><button class="btn" type="button" data-clearpen>Clear pen</button></div>`:''):(C.length?'':'No edits, measurements or red pen yet.'));
- $('revs').innerHTML=s.revs.slice().reverse().map(x=>`<div><span>Rev ${esc(x.rev)} ${x.id===latest(s).id?'<span class="chip">Current</span>':'<span class="note">superseded</span>'}<br><span class="note">${new Date(x.date).toLocaleDateString('en-GB')} · ${x.marks.pins.length} pins</span></span><button class="btn" type="button" data-rev="${x.id}">${x.id===r.id?'Viewing':'View'}</button></div>`).join('');
+ $('revs').innerHTML=s.revs.slice().reverse().map(x=>`<div><span>Rev ${esc(x.rev)} ${x.id===latest(s).id?'<span class="chip">Current</span>':'<span class="note">superseded</span>'}<br><span class="note">${new Date(x.date).toLocaleDateString('en-GB')} · ${x.marks.pins.length} pins</span></span><button class="btn" type="button" data-rev="${esc(x.id)}">${x.id===r.id?'Viewing':'View'}</button></div>`).join('');
  draw()}
 function renderLayers(){const box=$('layerBox');if(!img||!img.vec){box.hidden=true;return}box.hidden=false;const f=$('layFind').value.toLowerCase();
  const L=Object.values(img.vec.layers).filter(l=>l.count&&l.name.toLowerCase().includes(f)).sort((a,b)=>a.name.localeCompare(b.name));
- $('layers').innerHTML=L.map(l=>`<label class="lay"><input type="checkbox" data-lay="${esc(l.name)}" ${l.on?'checked':''}><i style="background:${l.color}"></i><span style="flex:1;overflow-wrap:anywhere">${esc(l.name)}</span><span class="note">${l.count}</span></label>`).join('')||'<p class="note">No matching layers.</p>'}
+ $('layers').innerHTML=L.map(l=>`<label class="lay"><input type="checkbox" data-lay="${esc(l.name)}" ${l.on?'checked':''}><i style="background:${esc(l.color)}"></i><span style="flex:1;overflow-wrap:anywhere">${esc(l.name)}</span><span class="note">${l.count}</span></label>`).join('')||'<p class="note">No matching layers.</p>'}
 $('layers').addEventListener('change',e=>{const n=e.target.dataset.lay;if(n&&img&&img.vec){img.vec.layers[n].on=e.target.checked;draw()}});
 $('layFind').addEventListener('input',renderLayers);
 const setAll=v=>{if(!img||!img.vec)return;const f=$('layFind').value.toLowerCase();Object.values(img.vec.layers).forEach(l=>{if(l.name.toLowerCase().includes(f))l.on=v});renderLayers();draw()};

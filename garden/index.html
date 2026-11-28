@@ -102,6 +102,8 @@ ul.tasks{margin:6px 0 0;padding-left:18px}ul.tasks li{margin:3px 0}
 const SB_URL='https://vrhxjbureynpkrohbnww.supabase.co',SB_KEY='sb_publishable_1GrmYyopoMB1bNIldUpI4w_wKQfw0_z';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Photos are always JPEG/PNG data URLs made on the phone; anything else (e.g. a tampered synced row) is dropped.
+const safeImg=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(s)?s:'';
 const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2800)};
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Phone storage is full – some photos may not be kept offline')}}};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -142,7 +144,7 @@ $('idBtn').onclick=async()=>{if(!shots.length)return toast('Take or choose a pho
  try{const {data,error}=await sb.functions.invoke('plant-id',{body:{images:shots,organs:shots.map(()=>$('organ').value)}});
   if(error){let msg=error.message;try{const j=await error.context.json();msg=j.message||j.error||msg}catch(e){}throw new Error(msg)}
   const R=data.results||[];if(!R.length){$('results').innerHTML='<div class="card empty">No confident match. Try a closer photo of a leaf or flower, or use “I know what it is”.</div>';return}
-  $('results').innerHTML='<div class="note">Tap the right match:</div>'+R.map((r,i)=>`<div class="res" data-i="${i}"><div style="flex:1"><div class="bot">${esc(r.name)}</div><div class="note">${esc((r.common||[]).join(', '))}</div></div><div class="score">${r.score}%</div></div>`).join('');
+  $('results').innerHTML='<div class="note">Tap the right match:</div>'+R.map((r,i)=>`<div class="res" data-i="${i}"><div style="flex:1"><div class="bot">${esc(r.name)}</div><div class="note">${esc((r.common||[]).join(', '))}</div></div><div class="score">${esc(r.score)}%</div></div>`).join('');
   $('results').onclick=e=>{const el=e.target.closest('.res');if(!el)return;document.querySelectorAll('.res').forEach(x=>x.classList.toggle('sel',x===el));pick({...R[+el.dataset.i],score:R[+el.dataset.i].score})}}
  catch(e){$('results').innerHTML=`<div class="card empty">${esc(e.message||'Could not identify')}</div>`}
  finally{$('idBtn').disabled=false}};
@@ -169,7 +171,7 @@ let delArm=null;function confirmDel(id){if(delArm===id)return true;delArm=id;toa
 
 // ---------- views
 function plantHTML(p,full){const c=CARE.careFor(p.genus,p.type);const now=new Date().getMonth()+1;const act=new Set(c.tasks.flatMap(t=>t.months));
- return `<div class="plant">${p.photo?`<img src="${p.photo}" alt="">`:'<div class="ph">🌿</div>'}<div><div class="bot">${esc(p.name)}</div><div class="note">${esc((p.common||[])[0]||c.typeLabel)}${p.location?' · '+esc(p.location):''}</div>
+ return `<div class="plant">${safeImg(p.photo)?`<img src="${esc(safeImg(p.photo))}" alt="">`:'<div class="ph">🌿</div>'}<div><div class="bot">${esc(p.name)}</div><div class="note">${esc((p.common||[])[0]||c.typeLabel)}${p.location?' · '+esc(p.location):''}</div>
  <div class="months">${MON.map((m,i)=>`<span class="${act.has(i+1)?'on':''}" title="${m}">${m[0]}</span>`).join('')}</div>
  ${full?`<details><summary class="note">Care plan</summary><ul class="tasks">${c.tasks.map(t=>`<li${t.months.includes(now)?' style="font-weight:600"':''}><span class="chip">${t.months.map(m=>MON[m-1]).join(', ')}</span> ${esc(t.task)}</li>`).join('')}</ul>${p.notes?`<p class="note">Note: ${esc(p.notes)}</p>`:''}<div class="row"><button class="btn" type="button" data-del="${esc(p.id)}">Remove</button></div></details>`:''}</div></div>`}
 function render(){
