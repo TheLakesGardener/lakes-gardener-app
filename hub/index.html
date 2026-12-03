@@ -99,7 +99,7 @@ const TIERS=[
 $('tiers').innerHTML=TIERS.map(t=>`<div class="tier"><h3>${esc(t.name)}</h3><div class="price">${esc(t.for)}</div><ul>${t.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
 const TODO=[
  ['done','Site Pack with native DWG, offline, sync between site and office'],
- ['done','Plant ID and care plans (switches on once the Pl@ntNet key is added)'],
+ ['done','Plant ID and care plans, with example photos for each match'],
  ['done','Map Quote (standalone; saving quotes to clients is next)'],
  ['next','Bulk price changes across repeat customers'],
  ['next','Seasonal repeat schedules (feeds, treatments in chosen months)'],

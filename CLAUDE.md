@@ -62,7 +62,7 @@ Remaining Supabase set-up:
 * Add this line to the Magic Link email template: `Your sign-in code: {{ .Token }}` — then the code sign-in can be built.
 * DONE: Pl@ntNet key stored by Alan as the Supabase secret `PLANTNET_API_KEY` (never in the code).
 
-1. Garden plants and care section (in the tools app) — shared login, client list and camera/gallery fixed and live (3 Dec 2026). Plant ID: key stored, and the fixed plant-id function deployed (version 3, Dec 2026). Waiting for Alan to test on his phone.
+1. Garden plants and care section (in the tools app) — DONE (tested on Alan's phone, Dec 2026): shared login, client list, camera or gallery photos, plant ID with Pl@ntNet example photos for each match (full-screen, swipe between leaf/flower/whole plant, your photo for comparison). plant-id function is version 4.
    * Sign-in links open in Gmail's own browser, not Chrome, so the tools stay signed out. Planned fix: sign in with a code typed into the page. Do NOT build on the code until Alan has added `{{ .Token }}` to the Supabase Magic Link email template; keep the link sign-in working as it is.
 2. Map quote — needs updating.
 3. Scheduling app — run and test end to end, especially sending invoices and receipts.
@@ -82,7 +82,7 @@ Remaining Supabase set-up:
 
 Done:
 * Site Pack with native DWG, offline, sync between site and office.
-* Plant ID and care plans (switches on once the Pl@ntNet key is added).
+* Plant ID and care plans, with example photos for each match (working, Dec 2026).
 * Map Quote (standalone; saving quotes to clients is next).
 
 Next:
