@@ -22,7 +22,7 @@
 
 * Front end: web app (to be wrapped for the App Store and Google Play with Capacitor later).
 * Hosting: GitHub Pages, served from the `gh-pages` branch (moved off Netlify so Claude Code can work on it). Check this if anything looks different.
-* Database: Supabase. Checked 3 Dec 2026: the main app and all the tools use the "The Lakes Gardener" Supabase org (project lakes-gardener, London). The org still needs moving to alan@thelakesgardener.co.uk (see BLOCKER). Still check before changing any data.
+* Database: Supabase. Checked 3 Dec 2026: the main app and all the tools use the "The Lakes Gardener" Supabase org (project lakes-gardener, London). Alan is an Owner of the org; Collette's account is still in it for now (see BLOCKER). Still check before changing any data.
 * Sign-in: one login for everything. Tools don't have their own sign-in form; if signed out, they send you to the main app, which brings you back. The old Lakes Tools phone app (hub/LakesTools.apk) has its own separate login. For now, use the Chrome version added to the home screen. A proper fix comes with the app store version.
 * Email: Resend, sending invoices/receipts from thelakesgardener.co.uk.
 * NEVER touch Collette's Tooth Fairy 2 U app, her Supabase org or her Netlify sites.
@@ -53,19 +53,21 @@
 
 Work through these one at a time, and test each before moving on:
 
-**BLOCKER:** Move Supabase organisation to alan@thelakesgardener.co.uk (needs Collette's OK).
+**BLOCKER (partly done):** Move Supabase organisation to alan@thelakesgardener.co.uk.
+* Done (Dec 2026): Alan is now an Owner of "The Lakes Gardener" Supabase organisation.
+* Still to do: switch Claude's Supabase connection to Alan's account. Collette's account stays in the organisation until then; remove it only after the switch.
 
-Once the organisation is moved, do these in Supabase (in this order):
+Remaining Supabase set-up:
 * Set up Resend as Supabase's email sender (Authentication → custom SMTP). Supabase's built-in email has a low limit ("email rate limit exceeded") that would stop customers signing in.
 * Add this line to the Magic Link email template: `Your sign-in code: {{ .Token }}` — then the code sign-in can be built.
-* Store the Pl@ntNet key as the Supabase secret `PLANTNET_API_KEY` (never in the code).
+* DONE: Pl@ntNet key stored by Alan as the Supabase secret `PLANTNET_API_KEY` (never in the code).
 
-1. Garden plants and care section (in the tools app) — shared login, client list and camera/gallery fixed and live (3 Dec 2026). Plant ID is PARKED until the Supabase organisation has moved (see BLOCKER). Then: store the Pl@ntNet key as the Supabase secret `PLANTNET_API_KEY` (never in the code), deploy the plant-id fix on branch `claude/plant-id-notes`, and test on Alan's phone.
+1. Garden plants and care section (in the tools app) — shared login, client list and camera/gallery fixed and live (3 Dec 2026). Plant ID: key stored, and the fixed plant-id function deployed (version 3, Dec 2026). Waiting for Alan to test on his phone.
    * Sign-in links open in Gmail's own browser, not Chrome, so the tools stay signed out. Planned fix: sign in with a code typed into the page. Do NOT build on the code until Alan has added `{{ .Token }}` to the Supabase Magic Link email template; keep the link sign-in working as it is.
 2. Map quote — needs updating.
 3. Scheduling app — run and test end to end, especially sending invoices and receipts.
 4. Site Pack — needs tweaking.
-5. Move the app onto my own Supabase — NOT done: see the BLOCKER at the top (the "The Lakes Gardener" organisation still needs moving to alan@thelakesgardener.co.uk, with Collette's OK). Netlify is disconnected (done by Alan, Dec 2026).
+5. Move the app onto my own Supabase — partly done: Alan is an Owner of the organisation; see the BLOCKER at the top for what's left. Netlify is disconnected (done by Alan, Dec 2026).
 
 ## Paid tiers
 
