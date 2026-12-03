@@ -22,7 +22,7 @@
 
 * Front end: web app (to be wrapped for the App Store and Google Play with Capacitor later).
 * Hosting: GitHub Pages, served from the `gh-pages` branch (moved off Netlify so Claude Code can work on it). Check this if anything looks different.
-* Database: Supabase. Checked 3 Dec 2026: the main app and all the tools use my own Supabase ("The Lakes Gardener" org, project lakes-gardener, London). Still check before changing any data.
+* Database: Supabase. Checked 3 Dec 2026: the main app and all the tools use the "The Lakes Gardener" Supabase org (project lakes-gardener, London). The org still needs moving to alan@thelakesgardener.co.uk (see BLOCKER). Still check before changing any data.
 * Sign-in: one login for everything. Tools don't have their own sign-in form; if signed out, they send you to the main app, which brings you back. The Lakes Tools Android test app can't share Chrome's login, so use the tools in Chrome for now.
 * Email: Resend, sending invoices/receipts from thelakesgardener.co.uk.
 * NEVER touch Collette's Tooth Fairy 2 U app, her Supabase org or her Netlify sites.
@@ -60,7 +60,7 @@ Work through these one at a time, and test each before moving on:
 2. Map quote — needs updating.
 3. Scheduling app — run and test end to end, especially sending invoices and receipts.
 4. Site Pack — needs tweaking.
-5. Move the app onto my own Supabase — already done (checked 3 Dec 2026). Still to do: disconnect the repo from Collette's Netlify site.
+5. Move the app onto my own Supabase — NOT done: see the BLOCKER at the top (the "The Lakes Gardener" organisation still needs moving to alan@thelakesgardener.co.uk, with Collette's OK). Also still to do: disconnect the repo from Collette's Netlify site.
 
 ## Paid tiers
 
