@@ -35,6 +35,18 @@ input,select,textarea{width:100%;font:16px system-ui,sans-serif;padding:10px 12p
 .res{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;margin-top:8px;cursor:pointer;background:var(--card)}
 .res.sel{border-color:var(--green);box-shadow:0 0 0 2px #2e5e3e44}
 .score{font-weight:700;color:var(--green);min-width:46px;text-align:right}
+.res .thumb{width:64px;height:64px;flex:none;border-radius:10px;object-fit:cover;background:var(--soft);border:0;padding:0;position:relative;cursor:zoom-in}
+.res .thumb img{width:64px;height:64px;border-radius:10px;object-fit:cover;display:block}.res .thumb b{position:absolute;right:3px;bottom:3px;background:#000a;color:#fff;font-size:11px;border-radius:6px;padding:1px 5px}
+.viewer{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column;color:#fff}.viewer.on{display:flex}
+.viewer .vtop{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}.viewer .vtop b{flex:1;font-style:italic}
+.viewer .vx{background:#ffffff22;color:#fff;border:0;border-radius:10px;min-width:44px;min-height:44px;font-size:20px}
+.viewer .track{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.viewer .track::-webkit-scrollbar{display:none}
+.viewer .slide{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0}
+.viewer .slide img{max-width:100%;max-height:calc(100% - 64px);object-fit:contain}
+.viewer .cap{padding:8px 14px calc(10px + env(safe-area-inset-bottom));text-align:center;font-size:13px;color:#ddd}.viewer .cap .organ{display:inline-block;background:#6aa84f;color:#fff;border-radius:6px;padding:1px 8px;margin-right:6px;font-weight:600}
+.viewer .mine{position:absolute;right:10px;top:calc(92px + env(safe-area-inset-top));width:96px;height:96px;border-radius:12px;border:2px solid #fff;object-fit:cover;box-shadow:0 2px 10px #0008;transition:all .2s}
+.viewer .mine.big{width:min(70vw,320px);height:min(70vw,320px)}
+.viewer .mlabel{position:absolute;right:14px;top:calc(68px + env(safe-area-inset-top));font-size:11px;background:#000a;border-radius:6px;padding:1px 6px}
 .note{font-size:13px;color:var(--muted)}
 .plant{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start;border-top:1px solid var(--line);padding:12px 0}
 .plant img,.ph{width:72px;height:72px;border-radius:10px;object-fit:cover;background:var(--soft);display:grid;place-items:center;font-size:28px}
@@ -96,6 +108,8 @@ ul.tasks{margin:6px 0 0;padding-left:18px}ul.tasks li{margin:3px 0}
  <div id="loginApp" hidden><p class="note">The Lakes Tools phone app can’t share the main app’s sign-in yet. Open this tool in Chrome instead, where you’re already signed in.</p>
  <div class="row"><a class="btn pri" href="https://thelakesgardener.github.io/lakes-gardener-app/garden/index.html" target="_blank" rel="noopener">Open in Chrome</a><button class="btn" data-close type="button">Cancel</button></div></div>
 </div></div>
+<div class="viewer" id="viewer" role="dialog" aria-label="Reference photos"><div class="vtop"><b id="vName"></b><span id="vCount"></span><button class="vx" id="vClose" type="button" aria-label="Close">✕</button></div>
+ <div class="track" id="vTrack"></div><span class="mlabel" id="vMineLbl">Your photo</span><img class="mine" id="vMine" alt="Your photo – tap to enlarge"></div>
 <div class="toast" id="toast"></div>
 <script src="../site-pack/lib/supabase.js"></script>
 <script src="care.js"></script>
@@ -153,10 +167,27 @@ $('idBtn').onclick=async()=>{if(!shots.length)return toast('Take or choose a pho
  try{const {data,error}=await sb.functions.invoke('plant-id',{body:{images:shots,organs:shots.map(()=>$('organ').value)}});
   if(error){let msg=error.message;if(error.name==='FunctionsFetchError')msg='Couldn’t reach plant ID (weak signal, or it took too long). Try again.';else try{const j=await error.context.json();msg=j.message||j.error||msg}catch(e){}throw new Error(msg)}
   const R=data.results||[];if(!R.length){$('results').innerHTML='<div class="card empty">No confident match. Try a closer photo of a leaf or flower, or use “I know what it is”.</div>';return}
-  $('results').innerHTML='<div class="note">Tap the right match:</div>'+R.map((r,i)=>`<div class="res" data-i="${i}"><div style="flex:1"><div class="bot">${esc(r.name)}</div><div class="note">${esc((r.common||[]).join(', '))}</div></div><div class="score">${esc(r.score)}%</div></div>`).join('');
-  $('results').onclick=e=>{const el=e.target.closest('.res');if(!el)return;document.querySelectorAll('.res').forEach(x=>x.classList.toggle('sel',x===el));pick({...R[+el.dataset.i],score:R[+el.dataset.i].score})}}
+  $('results').innerHTML='<div class="note">Tap the right match:</div>'+R.map((r,i)=>`<div class="res" data-i="${i}">${refs(r).length?`<button class="thumb" type="button" data-v="${i}" aria-label="See example photos of ${esc(r.name)}"><img src="${esc(refs(r)[0].s)}" alt="" loading="lazy"><b>${refs(r).length}</b></button>`:''}<div style="flex:1"><div class="bot">${esc(r.name)}</div><div class="note">${esc((r.common||[]).join(', '))}</div></div><div class="score">${esc(r.score)}%</div></div>`).join('');
+  $('results').onclick=e=>{const v=e.target.closest('[data-v]');if(v){openViewer(R[+v.dataset.v]);return}const el=e.target.closest('.res');if(!el)return;document.querySelectorAll('.res').forEach(x=>x.classList.toggle('sel',x===el));pick({...R[+el.dataset.i],score:R[+el.dataset.i].score})}}
  catch(e){$('results').innerHTML=`<div class="card empty">${esc(e.message||'Could not identify')}</div>`}
  finally{$('idBtn').disabled=false}};
+
+// ---------- reference photos viewer (Pl@ntNet images, swipe between them, your own photo in the corner)
+const ORGAN={leaf:'Leaf',flower:'Flower',habit:'Whole plant',fruit:'Fruit',bark:'Bark',other:'Other'};
+const plUrl=u=>typeof u==='string'&&/^https:\/\/bs\.plantnet\.org\/[\w\/.\-]+$/.test(u)?u:'';
+const refs=r=>(Array.isArray(r&&r.images)?r.images:[]).filter(i=>plUrl(i.s)&&plUrl(i.m));
+function openViewer(r){const L=refs(r);if(!L.length)return;$('vName').textContent=r.name||'';
+ $('vTrack').innerHTML=L.map(i=>`<div class="slide"><img src="${esc(plUrl(i.m))}" alt="${esc(ORGAN[i.organ]||'Photo')} of ${esc(r.name)}"><div class="cap"><span class="organ">${esc(ORGAN[i.organ]||'Photo')}</span>${esc(i.credit||'')}</div></div>`).join('');
+ $('vTrack').scrollLeft=0;$('vMine').hidden=$('vMineLbl').hidden=!shots[0];if(shots[0])$('vMine').src=shots[0];$('vMine').classList.remove('big');
+ vCount();$('viewer').classList.add('on');history.pushState({viewer:1},'')}
+function vCount(){const t=$('vTrack'),n=t.children.length,i=Math.round(t.scrollLeft/Math.max(1,t.clientWidth));$('vCount').textContent=n>1?`${i+1} of ${n}`:''}
+function closeViewer(back){if(!$('viewer').classList.contains('on'))return;$('viewer').classList.remove('on');if(back!==false&&history.state&&history.state.viewer)history.back()}
+$('vTrack').addEventListener('scroll',vCount,{passive:true});
+$('vClose').onclick=()=>closeViewer();
+$('vMine').onclick=()=>$('vMine').classList.toggle('big');
+addEventListener('popstate',()=>closeViewer(false)); // phone back button closes the viewer
+{let y0=null,x0=0;$('vTrack').addEventListener('touchstart',e=>{y0=e.touches[0].clientY;x0=e.touches[0].clientX},{passive:true});
+ $('vTrack').addEventListener('touchend',e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0,dx=Math.abs(e.changedTouches[0].clientX-x0);y0=null;if(dy>90&&dy>dx*1.5)closeViewer()},{passive:true})}
 
 // ---------- save + sync (works offline, sends when back in signal)
 $('saveBtn').onclick=async()=>{if(!picked||!picked.name)return toast('Choose a match or type the plant name');
