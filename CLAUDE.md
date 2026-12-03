@@ -53,7 +53,9 @@
 
 Work through these one at a time, and test each before moving on:
 
-1. Garden plants and care section (in the tools app) — shared login, client list and camera/gallery fixed and live (3 Dec 2026). Plant ID needs the Pl@ntNet key stored as the Supabase secret `PLANTNET_API_KEY` (never in the code), then a test on Alan's phone.
+**BLOCKER:** Move Supabase organisation to alan@thelakesgardener.co.uk (needs Collette's OK).
+
+1. Garden plants and care section (in the tools app) — shared login, client list and camera/gallery fixed and live (3 Dec 2026). Plant ID is PARKED until the Supabase organisation has moved (see BLOCKER). Then: store the Pl@ntNet key as the Supabase secret `PLANTNET_API_KEY` (never in the code), deploy the plant-id fix on branch `claude/plant-id-notes`, and test on Alan's phone.
    * Sign-in links open in Gmail's own browser, not Chrome, so the tools stay signed out. Planned fix: sign in with a code typed into the page. Do NOT build on the code until Alan has added `{{ .Token }}` to the Supabase Magic Link email template; keep the link sign-in working as it is.
 2. Map quote — needs updating.
 3. Scheduling app — run and test end to end, especially sending invoices and receipts.
