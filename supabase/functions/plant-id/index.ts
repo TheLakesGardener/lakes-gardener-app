@@ -15,6 +15,10 @@ const json = (status: number, body: unknown) =>
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
+  // Read the photos first, so the request is never left half-read (a half-read upload can hang until the 150 s limit).
+  let body: any;
+  try { body = await req.json(); } catch { return json(400, { error: "Bad request" }); }
+  try {
   const url = Deno.env.get("SUPABASE_URL")!;
   const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
@@ -27,8 +31,6 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("PLANTNET_API_KEY");
   if (!key) return json(503, { error: "not_configured", message: "Plant ID isn't switched on yet: add the Pl@ntNet API key." });
 
-  let body: any;
-  try { body = await req.json(); } catch { return json(400, { error: "Bad request" }); }
   const images: string[] = Array.isArray(body?.images) ? body.images.slice(0, 5) : [];
   const organs: string[] = Array.isArray(body?.organs) ? body.organs : [];
   if (!images.length) return json(400, { error: "Add a photo first" });
@@ -41,7 +43,9 @@ Deno.serve(async (req) => {
     form.append("organs", ["leaf", "flower", "fruit", "bark", "auto"].includes(organs[i]) ? organs[i] : "auto");
   });
   const api = `https://my-api.plantnet.org/v2/identify/all?api-key=${encodeURIComponent(key)}&lang=en&nb-results=5&include-related-images=false`;
-  const r = await fetch(api, { method: "POST", body: form });
+  let r: Response;
+  try { r = await fetch(api, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) }); }
+  catch { return json(504, { error: "Plant ID took too long to answer, try again" }); }
   if (r.status === 404) return json(200, { results: [] }); // Pl@ntNet: no match
   if (!r.ok) return json(502, { error: "Plant ID service is busy, try again", status: r.status });
   const d = await r.json();
@@ -53,4 +57,8 @@ Deno.serve(async (req) => {
     common: (x.species?.commonNames ?? []).slice(0, 3),
   }));
   return json(200, { results, remaining: d.remainingIdentificationRequests ?? null });
+  } catch (e) {
+    console.error(e);
+    return json(500, { error: e instanceof Error && e.message === "Photo too large" ? "Photo too large" : "Plant ID went wrong, try again" });
+  }
 });

@@ -151,7 +151,7 @@ $('manualBtn').onclick=()=>{$('results').innerHTML='';pick({manual:true,name:'',
 $('idBtn').onclick=async()=>{if(!shots.length)return toast('Take or choose a photo first');if(!navigator.onLine)return toast('Plant ID needs signal – save it with “I know what it is” or try again later');if(!sess)return $('mLogin').classList.add('on');
  $('idBtn').disabled=true;$('results').innerHTML='<div class="empty">Identifying…</div>';
  try{const {data,error}=await sb.functions.invoke('plant-id',{body:{images:shots,organs:shots.map(()=>$('organ').value)}});
-  if(error){let msg=error.message;try{const j=await error.context.json();msg=j.message||j.error||msg}catch(e){}throw new Error(msg)}
+  if(error){let msg=error.message;if(error.name==='FunctionsFetchError')msg='Couldn’t reach plant ID (weak signal, or it took too long). Try again.';else try{const j=await error.context.json();msg=j.message||j.error||msg}catch(e){}throw new Error(msg)}
   const R=data.results||[];if(!R.length){$('results').innerHTML='<div class="card empty">No confident match. Try a closer photo of a leaf or flower, or use “I know what it is”.</div>';return}
   $('results').innerHTML='<div class="note">Tap the right match:</div>'+R.map((r,i)=>`<div class="res" data-i="${i}"><div style="flex:1"><div class="bot">${esc(r.name)}</div><div class="note">${esc((r.common||[]).join(', '))}</div></div><div class="score">${esc(r.score)}%</div></div>`).join('');
   $('results').onclick=e=>{const el=e.target.closest('.res');if(!el)return;document.querySelectorAll('.res').forEach(x=>x.classList.toggle('sel',x===el));pick({...R[+el.dataset.i],score:R[+el.dataset.i].score})}}

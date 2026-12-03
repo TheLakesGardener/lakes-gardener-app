@@ -53,7 +53,8 @@
 
 Work through these one at a time, and test each before moving on:
 
-1. Garden plants and care section (in the tools app) — fixed 3 Dec 2026 (shared login, client list, camera or gallery). Waiting for Alan's OK to push live, then to test on his phone.
+1. Garden plants and care section (in the tools app) — shared login, client list and camera/gallery fixed and live (3 Dec 2026). Plant ID needs the Pl@ntNet key stored as the Supabase secret `PLANTNET_API_KEY` (never in the code), then a test on Alan's phone.
+   * Sign-in links open in Gmail's own browser, not Chrome, so the tools stay signed out. Planned fix: sign in with a code typed into the page. Do NOT build on the code until Alan has added `{{ .Token }}` to the Supabase Magic Link email template; keep the link sign-in working as it is.
 2. Map quote — needs updating.
 3. Scheduling app — run and test end to end, especially sending invoices and receipts.
 4. Site Pack — needs tweaking.
@@ -62,6 +63,28 @@ Work through these one at a time, and test each before moving on:
 ## Paid tiers
 
 * Not decided yet. Decide once all features work properly. Don't build payment/subscription code until I say so.
+* Plan groups shown on the tools page (hub/index.html, "Upgrades"; prices still to set):
+  * **Core** (every gardener): clients, schedule, visits; invoices & receipts by email; team logins (gardeners only see their work); Map Quote: measure and estimate.
+  * **Lawn & treatments** (lawn care specialists): quote from the satellite map; price per m² per treatment; confirm size on first visit (tolerance); seasonal treatment schedules (next).
+  * **Plant care** (maintenance gardeners): photo plant ID; plants saved per client garden; UK care calendar by month; monthly task list for visits.
+  * **Design & site** (designers & landscapers): DWG/DXF/PDF plans on site, offline; revisions with superseded warning; pins, photos, replies between site and office; measure, edit, export DXF at true coordinates.
+
+## Roadmap ("On the list" on the tools page — keep both in step)
+
+Done:
+* Site Pack with native DWG, offline, sync between site and office.
+* Plant ID and care plans (switches on once the Pl@ntNet key is added).
+* Map Quote (standalone; saving quotes to clients is next).
+
+Next:
+* Bulk price changes across repeat customers.
+* Seasonal repeat schedules (feeds, treatments in chosen months).
+* Job costing: quoted vs actual hours per client.
+* Enquiry auto-reply (coverage areas, rough prices, quote requests).
+* Client portal: approve quotes, revisions and changes.
+* Site diary and snag list with sign-off before the final invoice.
+* UK plant library with availability checks.
+* iPhone App Store version (iPhone users can add the web version to the home screen today).
 
 ## Rules for working on this project
 
