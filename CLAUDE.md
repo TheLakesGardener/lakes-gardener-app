@@ -49,6 +49,26 @@
 * Site Pack (drawings): store all drawings, surveys and revisions per job. Our own DWG/DXF/PDF viewer and editor. Native DWG is a must (no conversion), and it must work offline on site.
 * Enquiry auto-reply: answers area questions ("do you cover Bowness?"), gives rough prices, takes quote requests by website chat or email.
 
+## Survey workspace rules
+
+Vision: the only toolbox a consultant designer, landscaper or gardener needs when going to a site blind.
+
+* Plant ID is available across all areas of the app.
+* A survey can be done on the map, or on a DWG/DXF/PDF drawing (editable, or as an overlay).
+* Workflow: pin a plant → choose size/spread from a drop-down → mark it **Existing / Renovate / Remove**. Each choice carries a cost that feeds the quote and the schedule of works, broken down by stage.
+  * **Remove** = costed, and taken off the design drawings.
+  * **Renovate** = costed; its symbol shrinks by the agreed % and it stays on the drawings.
+  * **Existing** = stays on all drawings, with a minimal label on the plan.
+
+### Pricing and survey: how it's built (Dec 2026)
+
+* `pricing/` = owner-only pricing page. `survey/` = site survey (map or Site Pack drawing), quote and schedule of works. `pricing/calc.js` = all the sums.
+* The rate card (103 items, Landscape Library 2026) lives ONLY in the Supabase table `rate_card`. This repo is public: never put the rates or specification wording in it.
+* Base rates are never edited. `price_list()` works out final prices in the database: base → April increase → owner markup → zone %. Only the owner can read base rates, markup and zones (`company_pricing`, `price_zones`); staff only get final prices.
+* All rates are stored ex VAT. Issued quotes (`issued_quotes`) can't be changed or deleted.
+* To confirm: item 22 floating bench is priced per metre run (the PDF says m²). The 30% symbol shrink for renovated plants is a placeholder.
+* Not done yet: links from the tools page, and Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
+
 ## CURRENT PRIORITY: make every feature work properly first
 
 Work through these one at a time, and test each before moving on:

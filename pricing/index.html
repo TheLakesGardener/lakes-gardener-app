@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pricing – owner only</title>
+<meta name="theme-color" content="#2e5e3e">
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef2ee,#121614);--card:light-dark(#fff,#1c221e);--ink:light-dark(#18211b,#e6ece7);--muted:light-dark(#5d6a60,#9aa79d);--line:light-dark(#d9e1da,#2c352f);--green:#2e5e3e;--soft:light-dark(#e4eee6,#22362a)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+header{background:var(--green);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px}
+header a{color:#fff;text-decoration:none;font-size:20px;font-weight:700}header h1{font-size:17px;margin:0;flex:1}
+main{max-width:760px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:17px;margin:0 0 4px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+label.check{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px}label.check input{width:22px;height:22px}
+input,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px}
+.btn{border:0;border-radius:10px;padding:10px 14px;min-height:44px;font:600 15px system-ui,sans-serif;cursor:pointer;background:var(--soft);color:var(--ink)}
+.btn.pri{background:var(--green);color:#fff}.btn:disabled{opacity:.5}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9cc7a6}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.note{font-size:13px;color:var(--muted);margin:4px 0}
+.item{display:flex;gap:10px;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}.item b{white-space:nowrap}
+.charge{display:grid;grid-template-columns:minmax(0,2fr) 90px minmax(0,1.3fr) 44px;gap:6px;margin-top:6px}
+#zmap{height:280px;border-radius:10px;margin-top:8px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));text-align:center;z-index:1000}
+.bar .btn{width:min(420px,100%)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;z-index:1001;max-width:90vw}
+</style>
+</head>
+<body>
+<header><a href="../hub/index.html" title="All tools">☰</a><h1>Pricing (owner only)</h1></header>
+<main>
+<div class="card" id="gate"><p id="gateMsg">Loading…</p><button class="btn pri" id="goMain" type="button" hidden>Open the main app to sign in</button></div>
+<div id="app" hidden>
+ <form id="f">
+ <section class="card"><h2>Your markup</h2><p class="note">Added on top of the industry rates. Clients only ever see the final price.</p>
+  <label for="markup_pct">Markup on everything (%)</label><input id="markup_pct" type="number" step="any" required>
+  <details style="margin-top:10px"><summary>Different markup for some categories</summary><p class="note">Leave blank to use the markup above.</p><div class="grid" id="cats"></div></details></section>
+ <section class="card"><h2>VAT</h2>
+  <label class="check"><input id="vat_registered" type="checkbox"> The business is VAT registered</label>
+  <p class="note">When this is off, no VAT is added for anyone.</p>
+  <label for="vat_pct">VAT rate (%)</label><input id="vat_pct" type="number" step="any" min="0" required></section>
+ <section class="card"><h2>Soil, skips and plants</h2><div class="grid">
+  <div><label for="density_t_per_m3">Soil weight (tonnes per m³)</label><input id="density_t_per_m3" type="number" step="any" min="0.01" required></div>
+  <div><label for="bulk_bag_m3">Bulk bag (m³)</label><input id="bulk_bag_m3" type="number" step="any" min="0.01" required></div>
+  <div><label for="skip_m3">Skip size</label><select id="skip_m3"><option value="3.1">4 yd (3.1 m³)</option><option value="4.6">6 yd (4.6 m³)</option><option value="6.1">8 yd (6.1 m³)</option></select></div>
+  <div><label for="skip_max_tonnes">Max weight per skip (tonnes, optional)</label><input id="skip_max_tonnes" type="number" step="any" min="0.01"></div>
+  <div><label for="bulking_dry">Dry ground swells by (%)</label><input id="bulking_dry" type="number" step="any" min="0" required></div>
+  <div><label for="bulking_normal">Normal ground (%)</label><input id="bulking_normal" type="number" step="any" min="0" required></div>
+  <div><label for="bulking_wet">Wet ground (%)</label><input id="bulking_wet" type="number" step="any" min="0" required></div>
+  <div><label for="renovate_pct">Renovate price (% of Remove)</label><input id="renovate_pct" type="number" step="any" min="0" required></div>
+  </div><p class="note" style="margin-top:12px">How much a renovated plant's symbol shrinks on drawings (%)</p><div class="grid" id="shrink"></div></section>
+ </form>
+ <section class="card"><h2>April increase</h2><p id="aprMsg"></p>
+  <div class="row" id="aprEdit" hidden><input id="aprPct" type="number" step="any" min="0" max="50" aria-label="Increase %" style="flex:1"><button class="btn" id="aprSave" type="button">Set increase</button></div>
+  <div id="aprHist"></div><p class="note" id="foot"></p></section>
+ <section class="card"><h2>Location zones</h2><p class="note">Extra cost for travel, clean air zones or deliveries.</p>
+  <div id="zones"></div><button class="btn" id="zNew" type="button">+ Add zone</button>
+  <form id="zf" hidden>
+   <label for="zName">Zone name</label><input id="zName" required placeholder="e.g. Remote / islands">
+   <label for="zUp">Added to every price (%)</label><input id="zUp" type="number" step="any" value="0" required>
+   <label>Fixed charges (shown to the client as their own line)</label><div id="zCh"></div>
+   <button class="btn" id="zAddCh" type="button" style="margin-top:6px">+ Add charge</button>
+   <label>Area on the map (optional): tap round the edge</label><div id="zmap"></div>
+   <div class="row"><button class="btn" id="zClear" type="button">Clear area</button><button class="btn" id="zDel" type="button">Delete zone</button><button class="btn" id="zCancel" type="button">Cancel</button><button class="btn pri" type="submit">Save zone</button></div>
+  </form></section>
+ <section class="card"><h2>Final price list</h2><p class="note">Per unit, ex VAT, with saved markup and April increases included.</p>
+  <div class="row"><input id="find" placeholder="Search" aria-label="Search prices" style="flex:2"><select id="plZone" aria-label="Zone" style="flex:1"></select></div><div id="list" style="margin-top:8px"></div></section>
+ <section class="card"><details><summary>Change history</summary><div id="log"></div></details></section>
+ <div class="bar"><button class="btn pri" type="submit" form="f" id="save">Save pricing settings</button></div>
+</div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="../site-pack/lib/supabase.js"></script>
+<script src="calc.js"></script>
+<script>
+{
+const SB_URL='https://vrhxjbureynpkrohbnww.supabase.co',SB_KEY='sb_publishable_1GrmYyopoMB1bNIldUpI4w_wKQfw0_z';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp=n=>'£'+(+n).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',3500)};
+const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const need=r=>{if(r.error)throw new Error(r.error.message);return r.data};
+const guard=fn=>async e=>{if(e&&e.preventDefault)e.preventDefault();try{await fn(e)}catch(x){toast('Not saved: '+x.message)}};
+const FIELDS=['markup_pct','vat_pct','density_t_per_m3','bulk_bag_m3','skip_m3','skip_max_tonnes','bulking_dry','bulking_normal','bulking_wet','renovate_pct'];
+const DEF={markup_pct:0,vat_registered:false,vat_pct:20,density_t_per_m3:1.4,bulk_bag_m3:0.7,skip_m3:4.6,skip_max_tonnes:null,bulking_dry:10,bulking_normal:20,bulking_wet:30,renovate_pct:60,category_markup:{},shrink_pct:{small:30,medium:30,large:30,tree:30}};
+let me,zones=[],prices=[],zone=null,pts=[],map,shape;
+
+$('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
+async function start(){
+ const {data}=await sb.auth.getSession();
+ if(!data.session){$('gateMsg').textContent='Sign in to see your pricing.';$('goMain').hidden=false;return}
+ me=data.session.user;
+ const role=need(await sb.rpc('crew_context'));
+ if(!role||role.role!=='owner'){$('gateMsg').textContent='Only the business owner can see this page.';return}
+ const rows=need(await sb.from('company_pricing').select('*'));fill({...DEF,...(rows[0]||{})});
+ await refresh();$('gate').hidden=true;$('app').hidden=false}
+function fill(p){FIELDS.forEach(k=>$(k).value=p[k]??'');$('vat_registered').checked=p.vat_registered;fill.cat=p.category_markup;
+ $('shrink').innerHTML=Object.entries(CALC.BANDS).map(([k,b])=>`<div><label for="sh_${k}">${esc(b.label)}</label><input id="sh_${k}" type="number" step="any" min="0" max="100" required value="${esc(p.shrink_pct[k])}"></div>`).join('')}
+async function refresh(){
+ const [ctx,z,inc,log]=await Promise.all([sb.rpc('pricing_context'),sb.from('price_zones').select('*').order('name'),sb.from('annual_increases').select('*').order('id',{ascending:false}),sb.from('pricing_log').select('*').order('id',{ascending:false}).limit(50)]);
+ const c=need(ctx);zones=need(z);
+ $('aprMsg').textContent=c.increaseOpen?'You can set this year’s increase until 30 April.':`🔒 Next review: April ${c.nextReview}`;$('aprEdit').hidden=!c.increaseOpen;
+ $('aprHist').innerHTML=need(inc).map(i=>`<div class="item"><span>${i.year}<br><span class="note">${new Date(i.set_at).toLocaleDateString('en-GB')} · ${esc(i.set_by)}</span></span><b>${esc(i.pct)}%</b></div>`).join('');
+ $('foot').textContent='On quotes: “'+CALC.footer(c)+'”';
+ $('zones').innerHTML=zones.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">+${esc(x.uplift_pct)}%${x.charges.map(h=>` · ${esc(h.name)} ${gbp(h.amount)}`).join('')}</span></span><button class="btn" type="button" data-z="${x.id}">Edit</button></div>`).join('');
+ const v=$('plZone').value;$('plZone').innerHTML='<option value="">No zone</option>'+zones.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('plZone').value=zones.some(x=>x.id===v)?v:'';
+ $('log').innerHTML=need(log).map(l=>`<div class="item"><span>${esc(l.what)}<br><span class="note">${new Date(l.changed_at).toLocaleString('en-GB')} · ${esc(l.changed_by)}</span></span><span class="note">${l.old_value==null||typeof l.old_value==='object'?'':esc(JSON.stringify(l.old_value))+' → '}${typeof l.new_value==='object'?'updated':esc(JSON.stringify(l.new_value))}</span></div>`).join('')||'<p class="note">No changes yet.</p>';
+ await loadPrices()}
+async function loadPrices(){prices=need(await sb.rpc('price_list',{p_zone:$('plZone').value||null}));
+ if(!$('cats').children.length)$('cats').innerHTML=[...new Set(prices.map(p=>p.category))].map(c=>`<div><label>${esc(c)}<input type="number" step="any" data-cat="${esc(c)}" value="${esc(fill.cat[c]??'')}"></label></div>`).join('');
+ show()}
+function show(){const q=$('find').value.toLowerCase();$('list').innerHTML=prices.filter(p=>(p.code+' '+p.name+' '+p.category).toLowerCase().includes(q)).map(p=>`<div class="item"><span>${esc(p.name)}<br><span class="note">${esc(p.code)} · ${esc(p.category)}</span></span><b>${gbp(p.price)} / ${esc(p.unit.replace('m2','m²').replace('m3','m³'))}</b></div>`).join('')}
+$('find').oninput=show;$('plZone').onchange=guard(loadPrices);
+$('f').onsubmit=guard(async()=>{const p={owner_id:me.id,vat_registered:$('vat_registered').checked,category_markup:{},shrink_pct:{}};
+ FIELDS.forEach(k=>p[k]=$(k).value===''?null:+$(k).value);
+ document.querySelectorAll('[data-cat]').forEach(i=>{if(i.value!=='')p.category_markup[i.dataset.cat]=+i.value});
+ Object.keys(CALC.BANDS).forEach(k=>p.shrink_pct[k]=+$('sh_'+k).value);
+ need(await sb.from('company_pricing').upsert(p));await refresh();toast('Saved')});
+$('aprSave').onclick=guard(async()=>{if($('aprPct').value==='')return toast('Type the % first');need(await sb.rpc('set_annual_increase',{p_pct:+$('aprPct').value}));await refresh();toast('Increase set')});
+
+// ---- zones
+function charge(h={}){const d=document.createElement('div');d.className='charge';d.innerHTML=`<input placeholder="e.g. Clean air zone" aria-label="Charge name" value="${esc(h.name)}"><input type="number" step="0.01" min="0" placeholder="£" aria-label="Amount £ ex VAT" value="${esc(h.amount)}"><select aria-label="Charged per"><option value="day">per vehicle per day</option><option value="delivery">per delivery</option></select><button class="btn" type="button" aria-label="Remove charge">✕</button>`;
+ d.querySelector('select').value=h.per||'day';d.querySelector('button').onclick=()=>d.remove();$('zCh').append(d)}
+function area(){if(shape)shape.remove();shape=L.polygon(pts,{color:'#2e5e3e'}).addTo(map)}
+function edit(z){zone=z;$('zf').hidden=false;$('zName').value=z.name||'';$('zUp').value=z.uplift_pct??0;$('zDel').hidden=!z.id;$('zCh').innerHTML='';(z.charges||[]).forEach(charge);pts=(z.boundary||[]).slice();
+ if(!map){map=L.map('zmap').setView([54.38,-2.91],9);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);map.on('click',e=>{pts.push([e.latlng.lat,e.latlng.lng]);area()})}
+ map.invalidateSize();area();if(pts.length)map.fitBounds(shape.getBounds());$('zf').scrollIntoView({behavior:'smooth'})}
+$('zNew').onclick=()=>edit({});$('zAddCh').onclick=()=>charge();$('zClear').onclick=()=>{pts=[];area()};$('zCancel').onclick=()=>$('zf').hidden=true;
+$('zones').onclick=e=>{const z=zones.find(x=>x.id===e.target.dataset.z);if(z)edit(z)};
+$('zf').onsubmit=guard(async()=>{const row={name:$('zName').value.trim(),uplift_pct:+$('zUp').value,boundary:pts.length>2?pts:null,
+  charges:[...$('zCh').children].map(d=>({name:d.children[0].value.trim(),amount:+d.children[1].value,per:d.children[2].value})).filter(h=>h.name&&h.amount>0)};
+ need(zone.id?await sb.from('price_zones').update(row).eq('id',zone.id):await sb.from('price_zones').insert(row));$('zf').hidden=true;await refresh();toast('Zone saved')});
+let arm=0;$('zDel').onclick=guard(async()=>{if(Date.now()-arm>3000){arm=Date.now();return toast('Tap Delete zone again to confirm')}need(await sb.from('price_zones').delete().eq('id',zone.id));$('zf').hidden=true;await refresh();toast('Zone deleted')});
+start().catch(e=>{$('gateMsg').textContent='Could not load pricing: '+e.message});
+}
+</script>
+</body>
+</html>

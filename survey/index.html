@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Site Survey – The Lakes Gardener</title>
+<meta name="theme-color" content="#2e5e3e">
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--green:#2e5e3e;--ink:#1b241e;--muted:#5f6b62;--line:#dfe5e0;--soft:#e8efe9;--warn:#b3541e}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;height:100%}body{font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#f5f7f4;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:var(--green);color:#fff}
+header a{color:#fff;text-decoration:none;font-size:20px;font-weight:700}header h1{font-size:17px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#home{max-width:760px;width:100%;margin:0 auto;padding:14px}
+#work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 420px}
+.mapwrap{position:relative;min-height:0}#map{position:absolute;inset:0;background:#fff}
+.tools{position:absolute;z-index:500;left:10px;right:10px;bottom:24px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}.tools .btn{box-shadow:0 2px 8px #0004;pointer-events:auto}
+.hint{position:absolute;z-index:500;top:10px;left:56px;right:10px;background:#1b241ecc;color:#fff;font-size:14px;padding:6px 12px;border-radius:12px;pointer-events:none}.hint:empty{display:none}
+.panel{background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}.tabs button{flex:1;border:0;background:none;padding:12px 4px;font:600 14px system-ui;color:var(--muted);border-bottom:3px solid transparent;min-height:44px;cursor:pointer}
+.tabs button.on{color:var(--green);border-color:var(--green)}
+.view{display:none;overflow:auto;padding:14px;flex:1}.view.on{display:block}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;font:16px system-ui;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);margin-top:4px}
+.btn{border:0;border-radius:10px;padding:8px 14px;min-height:44px;font:600 15px system-ui;cursor:pointer;background:var(--soft);color:var(--green)}.btn.pri{background:var(--green);color:#fff}.btn.warn{color:var(--warn)}
+header .btn{background:#ffffff22;color:#fff;min-height:38px}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9cc7a6}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:end}.row>.f{flex:1 1 120px}.row>.f label{margin:0}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.item{display:flex;justify-content:space-between;gap:10px;border:0;border-top:1px solid var(--line);padding:10px 0;width:100%;text-align:left;background:none;font:inherit;color:inherit}
+button.item{cursor:pointer}.item>b{white-space:nowrap}.note{font-size:13px;color:var(--muted);font-weight:400}.need{color:var(--warn);font-weight:600}.r{text-align:right}
+h3{font-size:16px;margin:16px 0 2px}.total{font-size:24px;font-weight:700;color:var(--green);text-align:right;margin:10px 0 0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.seg .btn{padding:8px 4px}.seg .on{background:var(--green);color:#fff}
+.plabel{background:none;border:0;box-shadow:none;font-size:11px;font-weight:600;padding:0;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}.plabel:before{display:none}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;z-index:9999;display:none;max-width:90vw}
+#doc{display:none}
+@media(max-width:860px){#work{grid-template-columns:minmax(0,1fr);grid-template-rows:45vh minmax(0,1fr)}.panel{border-left:0;border-top:1px solid var(--line)}}
+@media print{body{background:#fff;display:block}header,#home,#work,.toast{display:none!important}#doc{display:block;font-size:11pt}#doc table{width:100%;border-collapse:collapse}#doc td,#doc th{border-bottom:1px solid #ccc;padding:5px 4px;text-align:left;vertical-align:top}#doc .n{text-align:right;white-space:nowrap}#doc h2{color:var(--green)}}
+</style>
+</head>
+<body>
+<header><a href="../hub/index.html" title="All tools">☰</a><h1 id="title">Site Survey</h1><button class="btn" id="back" type="button" hidden>All surveys</button></header>
+<div id="home"><div class="card" id="signin" hidden><p>Sign in to load prices and share surveys with your team.</p><button class="btn pri" id="goMain" type="button">Open the main app to sign in</button></div>
+ <button class="btn pri" id="newBtn" type="button">+ New survey</button><div id="projects" style="margin-top:12px"></div></div>
+<div id="work" hidden>
+ <div class="mapwrap"><div id="map"></div><div class="hint" id="hint"></div>
+  <div class="tools"><button class="btn pri" id="addPlant" type="button">+ Plant</button><button class="btn pri" id="addWork" type="button">+ Work</button><button class="btn" id="undo" type="button" hidden>Undo point</button><button class="btn pri" id="finish" type="button" hidden>Finish</button><button class="btn" id="mode" type="button">Show design</button></div></div>
+ <div class="panel"><div class="tabs" id="tabs"><button data-tab="site">Site</button><button data-tab="items">Items</button><button data-tab="quote">Quote</button><button data-tab="sched">Schedule</button></div>
+  <section class="view" id="v-site"></section><section class="view" id="v-items"></section><section class="view" id="v-quote"></section><section class="view" id="v-sched"></section></div>
+</div>
+<div id="doc"></div><div class="toast" id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="../site-pack/lib/supabase.js"></script><script src="../site-pack/lib/dwgview.js"></script>
+<script src="../pricing/calc.js"></script><script src="survey.js"></script>
+</body>
+</html>
