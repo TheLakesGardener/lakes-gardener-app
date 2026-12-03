@@ -3,7 +3,7 @@
 ## ⚠️ Git branches — read first
 
 * The LIVE branch is `gh-pages`. Every push to `gh-pages` goes live at https://thelakesgardener.github.io/lakes-gardener-app/
-* NEVER push to `main`. It is out of date and may still be linked to the old Netlify site on Collette's account (pushing could use her credits).
+* `gh-pages` is the default branch on GitHub (set by Alan, Dec 2026). NEVER push to `main`: it is old and out of date. (The old Netlify link has been disconnected.)
 * Work on `gh-pages`, and ask Alan before pushing, because a push changes the live app.
 
 ## About me
@@ -65,7 +65,7 @@ Once the organisation is moved, do these in Supabase (in this order):
 2. Map quote — needs updating.
 3. Scheduling app — run and test end to end, especially sending invoices and receipts.
 4. Site Pack — needs tweaking.
-5. Move the app onto my own Supabase — NOT done: see the BLOCKER at the top (the "The Lakes Gardener" organisation still needs moving to alan@thelakesgardener.co.uk, with Collette's OK). Also still to do: disconnect the repo from Collette's Netlify site.
+5. Move the app onto my own Supabase — NOT done: see the BLOCKER at the top (the "The Lakes Gardener" organisation still needs moving to alan@thelakesgardener.co.uk, with Collette's OK). Netlify is disconnected (done by Alan, Dec 2026).
 
 ## Paid tiers
 
