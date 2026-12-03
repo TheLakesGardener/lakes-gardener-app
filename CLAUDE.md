@@ -64,9 +64,10 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
 
 * `pricing/` = owner-only pricing page. `survey/` = site survey (map or Site Pack drawing), quote and schedule of works. `pricing/calc.js` = all the sums.
 * The rate card (103 items, Landscape Library 2026) lives ONLY in the Supabase table `rate_card`. This repo is public: never put the rates or specification wording in it.
-* Base rates are never edited. `price_list()` works out final prices in the database: base → April increase → owner markup → zone %. Only the owner can read base rates, markup and zones (`company_pricing`, `price_zones`); staff only get final prices.
+* Base rates are never edited. `price_list()` works out final prices in the database: base → April increase → owner markup → zone %. Only the owner can read base rates, markup and zones (`company_pricing`, `price_zones`).
+* Gardeners and staff do NOT see prices in surveys (Alan, Dec 2026). The owner can switch them on for staff on the pricing page (`staff_see_prices`, off by default). Even then staff only get final prices. The database enforces this.
 * All rates are stored ex VAT. Issued quotes (`issued_quotes`) can't be changed or deleted.
-* To confirm: item 22 floating bench is priced per metre run (the PDF says m²). The 30% symbol shrink for renovated plants is a placeholder.
+* Agreed with Alan: renovated plants' symbols shrink by 30% by default. The floating bench (item 22) stays priced per metre run for now.
 * Not done yet: links from the tools page, and Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
 
 ## CURRENT PRIORITY: make every feature work properly first

@@ -42,6 +42,9 @@ input,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:
  <section class="card"><h2>Your markup</h2><p class="note">Added on top of the industry rates. Clients only ever see the final price.</p>
   <label for="markup_pct">Markup on everything (%)</label><input id="markup_pct" type="number" step="any" required>
   <details style="margin-top:10px"><summary>Different markup for some categories</summary><p class="note">Leave blank to use the markup above.</p><div class="grid" id="cats"></div></details></section>
+ <section class="card"><h2>Staff</h2>
+  <label class="check"><input id="staff_see_prices" type="checkbox"> Let staff see prices in surveys</label>
+  <p class="note">When this is off, only you see prices. Staff still see sizes, the work and the schedule.</p></section>
  <section class="card"><h2>VAT</h2>
   <label class="check"><input id="vat_registered" type="checkbox"> The business is VAT registered</label>
   <p class="note">When this is off, no VAT is added for anyone.</p>
@@ -91,7 +94,7 @@ const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{pe
 const need=r=>{if(r.error)throw new Error(r.error.message);return r.data};
 const guard=fn=>async e=>{if(e&&e.preventDefault)e.preventDefault();try{await fn(e)}catch(x){toast('Not saved: '+x.message)}};
 const FIELDS=['markup_pct','vat_pct','density_t_per_m3','bulk_bag_m3','skip_m3','skip_max_tonnes','bulking_dry','bulking_normal','bulking_wet','renovate_pct'];
-const DEF={markup_pct:0,vat_registered:false,vat_pct:20,density_t_per_m3:1.4,bulk_bag_m3:0.7,skip_m3:4.6,skip_max_tonnes:null,bulking_dry:10,bulking_normal:20,bulking_wet:30,renovate_pct:60,category_markup:{},shrink_pct:{small:30,medium:30,large:30,tree:30}};
+const DEF={staff_see_prices:false,markup_pct:0,vat_registered:false,vat_pct:20,density_t_per_m3:1.4,bulk_bag_m3:0.7,skip_m3:4.6,skip_max_tonnes:null,bulking_dry:10,bulking_normal:20,bulking_wet:30,renovate_pct:60,category_markup:{},shrink_pct:{small:30,medium:30,large:30,tree:30}};
 let me,zones=[],prices=[],zone=null,pts=[],map,shape;
 
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
@@ -103,7 +106,7 @@ async function start(){
  if(!role||role.role!=='owner'){$('gateMsg').textContent='Only the business owner can see this page.';return}
  const rows=need(await sb.from('company_pricing').select('*'));fill({...DEF,...(rows[0]||{})});
  await refresh();$('gate').hidden=true;$('app').hidden=false}
-function fill(p){FIELDS.forEach(k=>$(k).value=p[k]??'');$('vat_registered').checked=p.vat_registered;fill.cat=p.category_markup;
+function fill(p){FIELDS.forEach(k=>$(k).value=p[k]??'');$('vat_registered').checked=p.vat_registered;$('staff_see_prices').checked=p.staff_see_prices;fill.cat=p.category_markup;
  $('shrink').innerHTML=Object.entries(CALC.BANDS).map(([k,b])=>`<div><label for="sh_${k}">${esc(b.label)}</label><input id="sh_${k}" type="number" step="any" min="0" max="100" required value="${esc(p.shrink_pct[k])}"></div>`).join('')}
 async function refresh(){
  const [ctx,z,inc,log]=await Promise.all([sb.rpc('pricing_context'),sb.from('price_zones').select('*').order('name'),sb.from('annual_increases').select('*').order('id',{ascending:false}),sb.from('pricing_log').select('*').order('id',{ascending:false}).limit(50)]);
@@ -120,7 +123,7 @@ async function loadPrices(){prices=need(await sb.rpc('price_list',{p_zone:$('plZ
  show()}
 function show(){const q=$('find').value.toLowerCase();$('list').innerHTML=prices.filter(p=>(p.code+' '+p.name+' '+p.category).toLowerCase().includes(q)).map(p=>`<div class="item"><span>${esc(p.name)}<br><span class="note">${esc(p.code)} · ${esc(p.category)}</span></span><b>${gbp(p.price)} / ${esc(p.unit.replace('m2','m²').replace('m3','m³'))}</b></div>`).join('')}
 $('find').oninput=show;$('plZone').onchange=guard(loadPrices);
-$('f').onsubmit=guard(async()=>{const p={owner_id:me.id,vat_registered:$('vat_registered').checked,category_markup:{},shrink_pct:{}};
+$('f').onsubmit=guard(async()=>{const p={owner_id:me.id,staff_see_prices:$('staff_see_prices').checked,vat_registered:$('vat_registered').checked,category_markup:{},shrink_pct:{}};
  FIELDS.forEach(k=>p[k]=$(k).value===''?null:+$(k).value);
  document.querySelectorAll('[data-cat]').forEach(i=>{if(i.value!=='')p.category_markup[i.dataset.cat]=+i.value});
  Object.keys(CALC.BANDS).forEach(k=>p.shrink_pct[k]=+$('sh_'+k).value);

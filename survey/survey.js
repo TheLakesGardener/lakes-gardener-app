@@ -14,21 +14,31 @@ const STAGE_OF={Clearance:0,Earthworks:1,Drainage:1,Services:1,Bases:1,Irrigatio
 const ACTION={existing:'Existing',renovate:'Renovate',remove:'Remove'},COLOR={existing:'#2f7a3d',renovate:'#d08a00',remove:'#cc2222'};
 
 let sess=null,owner=false,ctx=LS.get('sv_ctx',null),prices={},list=[],customers=LS.get('sv_customers',[]);
-let projects=LS.get('sv_projects',[]),queue=LS.get('sv_queue',[]),P=null,sel=null,draw=null,design=false,map,group,ppm=null,issued=[],sheets=[];
+let projects=LS.get('sv_projects',[]),queue=LS.get('sv_queue',[]),P=null,sel=null,draw=null,design=false,map,group,ppm=null,issued=[],sheets=[],ready=false,signedOut=false;
+// Prices are for the owner, plus staff if the owner has switched them on. The database enforces this too.
+const see=()=>!!ctx&&ctx.seePrices&&!signedOut;
+const STEPS=['20','21','84','85','86'];
+// Manual tree prices never go into the survey the team shares.
+const noPrices=p=>({...p,items:p.items.map(({treePrice,...i})=>i)}),treePrices=p=>Object.fromEntries(p.items.filter(i=>i.treePrice).map(i=>[i.id,i.treePrice]));
 
 // ---------- save and share (works offline, sends when back in signal)
-function save(){LS.set('sv_projects',projects);if(P&&!queue.includes(P.id))queue.push(P.id);LS.set('sv_queue',queue);clearTimeout(save.t);save.t=setTimeout(()=>flush().catch(()=>{}),1200)}
+function save(){LS.set('sv_projects',projects);if(P&&!queue.includes(P.id))queue.push(P.id);LS.set('sv_queue',queue);clearTimeout(save.t);save.t=setTimeout(()=>(ready?flush():sess&&navigator.onLine?load():Promise.resolve()).catch(()=>{}),1200)}
 let sending=false;
-async function flush(){if(sending||!sess||!navigator.onLine)return;sending=true;
+async function flush(){if(sending||!ready||!navigator.onLine)return;sending=true;
  try{while(queue.length){const id=queue[0],p=projects.find(x=>x.id===id),sent=JSON.stringify(p);
-  if(p)need(await sb.from('survey_projects').upsert({id,data:p,deleted:!!p.deleted,updated_by:sess.user.email},{onConflict:'owner_id,id'}));
+  if(p&&owner)need(await sb.from('survey_private').upsert({project_id:id,data:treePrices(p)},{onConflict:'owner_id,project_id'}));
+  if(p)need(await sb.from('survey_projects').upsert({id,data:noPrices(p),deleted:!!p.deleted,updated_by:sess.user.email},{onConflict:'owner_id,id'}));
   if(JSON.stringify(p)===sent)queue.shift();LS.set('sv_queue',queue)}}finally{sending=false}}
 async function load(){
  const [c,role,cust]=await Promise.all([sb.rpc('pricing_context'),sb.rpc('crew_context'),sb.rpc('garden_customers')]);
- ctx=need(c);LS.set('sv_ctx',ctx);owner=(need(role)||{}).role==='owner';customers=need(cust);LS.set('sv_customers',customers);
+ ctx=need(c);LS.set('sv_ctx',ctx);owner=(need(role)||{}).role==='owner';customers=need(cust);LS.set('sv_customers',customers);ready=true;
+ if(!see())Object.keys(localStorage).filter(k=>k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));
  await flush();const rows=need(await sb.from('survey_projects').select('id,data,deleted').order('updated_at',{ascending:false}).limit(1000));
+ const tree=Object.fromEntries((see()?need(await sb.from('survey_private').select('project_id,data')):[]).map(r=>[r.project_id,r.data]));
  const mine=projects.filter(p=>queue.includes(p.id)||(P&&p.id===P.id));
- projects=mine.concat(rows.filter(r=>!r.deleted&&!mine.some(p=>p.id===r.id)).map(r=>r.data));LS.set('sv_projects',projects);home();if(P){await getPrices();render()}}
+ projects=mine.concat(rows.filter(r=>!r.deleted&&!mine.some(p=>p.id===r.id)).map(r=>({...r.data,items:r.data.items.map(i=>i.kind==='plant'?{...i,treePrice:(tree[r.id]||{})[i.id]||''}:i)})));
+ if(!see())projects.forEach(p=>p.items.forEach(i=>{if(i.kind==='plant')i.treePrice=''}));
+ LS.set('sv_projects',projects);home();if(P){await getPrices();render()}}
 async function getPrices(){const z=P.zone||'',k='sv_prices_'+z;
  if(sess&&navigator.onLine)LS.set(k,need(await sb.rpc('price_list',{p_zone:z||null})));
  list=LS.get(k,[]);prices=Object.fromEntries(list.map(p=>[p.code,p]))}
@@ -74,17 +84,17 @@ const shapeOf=it=>({length:'line',length_x_height:'line',each:'pins',fixed:'none
 // ---------- price for each item (ex VAT). amount null = something still needed
 function cost(i){const own=STAGES.indexOf(i.stage);
  if(i.kind==='plant'){const c=prices['9'],spec={remove:'Remove, including roots, and dispose of off site.',renovate:'Renovation prune and keep.',existing:'Keep and protect.'}[i.action];
-  return{stage:own<0?0:own,name:`${ACTION[i.action]}: ${i.name||'plant'}`,qty:1,unit:'plant',amount:c||i.action==='existing'?CALC.plant(i.action,i.band,c?c.price:0,ctx,i.treePrice):null,dug:0,spec:`${CALC.BANDS[i.band].label}. ${spec}`}}
+  return{stage:own<0?0:own,name:`${ACTION[i.action]}: ${i.name||'plant'}`,qty:1,unit:'plant',amount:!see()?0:c||i.action==='existing'?CALC.plant(i.action,i.band,c?c.price:0,ctx,i.treePrice):null,dug:0,spec:`${CALC.BANDS[i.band].label}. ${spec}`}}
  const it=prices[i.code];if(!it)return{stage:4,name:'Item '+i.code,qty:0,unit:'',amount:null,dug:0,spec:''};
  const bulk=['volume','weight'].includes(it.measure_type)||it.code==='88',q={area:area(i.pts),length:len(i.pts),height:i.height,depthMm:i.depthMm,count:i.pts.length||1};
  if(i.amount!==''&&i.amount!=null){const a=+i.amount;if(bulk&&i.amountUnit==='t')q.tonnes=a;else if(bulk&&i.amountUnit==='m3')q.m3=a;else q.area=q.length=q.count=a}
- const qty=CALC.quantity(it,q,ctx),step=it.riser_price!=null;
+ const qty=CALC.quantity(it,q,ctx),step=STEPS.includes(it.code);
  const amount=step?CALC.steps(it,{treadArea:qty,riserMm:i.riserMm||170,width:i.width,risers:i.risers}):CALC.p2(qty*it.price);
  const digs=CALC.digs(it),dug=!digs?0:it.measure_type==='volume'?qty:it.measure_type==='area'?qty*(+i.digMm||0)/1000:+i.digM3||0;
  return{stage:own<0?STAGE_OF[it.category]??2:own,name:it.name,qty:CALC.p2(qty),unit:unit(it.unit),price:step?null:it.price,amount:qty>0?amount:null,dug,spec:it.specification,digs,covered:it.includes_skip_disposal}}
 const all=()=>P.items.map(i=>({id:i.id,...cost(i)}));
 const vat=()=>P.type==='residential'&&ctx.vatRegistered?1+ctx.vatPct/100:1;
-const seen=a=>gbp(CALC.p2(a*vat()));
+const seen=a=>see()?gbp(CALC.p2(a*vat())):'';
 function build(){const L=all(),out=L.filter(l=>l.amount);const z=ctx.zones.find(x=>x.id===P.zone);
  (z?z.charges:[]).forEach(h=>{const n=h.per==='delivery'?+P.deliveries||0:(+P.days||0)*(+P.vehicles||0);if(n)out.push({stage:4,name:h.name,qty:n,unit:h.per==='delivery'?'deliveries':'vehicle days',price:h.amount,amount:CALC.p2(n*h.amount),spec:'',dug:0})});
  const q=CALC.quote(out,P.type,ctx);q.lines.forEach(l=>l.rate=l.price==null?null:CALC.p2(l.price*vat()));
@@ -142,21 +152,21 @@ $('v-site').onclick=async e=>{
   P.site=[r.result.latitude,r.result.longitude];const z=ctx&&CALC.zoneAt(P.site,ctx.zones);if(z){P.zone=z.id;toast('Zone set to '+z.name);await tryPrices()}save();if(!P.drawing)map.setView(P.site,19);render()}
  if(e.target.id==='delP'){if(Date.now()-arm>3000){arm=Date.now();return toast('Tap Delete survey again to confirm')}P.deleted=true;save();$('back').click()}};
 
-const money=c=>`<p class="total">${c.amount==null?'<span class="need">Needs a size or price</span>':seen(c.amount)}</p><p class="note r">${esc(c.qty)} ${esc(c.unit)}${vat()>1?', including VAT':', ex VAT'}</p>`;
+const money=c=>`<p class="total">${c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)}</p><p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
 function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
  if(sel==='new'){$('v-items').innerHTML='<button class="btn" type="button" data-do="list">‹ All items</button><label>Find the work<input id="wq" placeholder="e.g. Indian stone"></label><div id="wl"></div>';
-  const show=()=>{const q=$('wq').value.toLowerCase();$('wl').innerHTML=list.filter(p=>(p.code+' '+p.name+' '+p.category).toLowerCase().includes(q)).map(p=>`<button class="item" type="button" data-code="${esc(p.code)}"><span>${esc(p.name)}<br><span class="note">${esc(p.category)}</span></span><b>${seen(p.price)}/${esc(unit(p.unit))}</b></button>`).join('')||'<p class="note">Nothing found. Sign in with signal if the list is empty.</p>'};$('wq').oninput=show;show();return}
+  const show=()=>{const q=$('wq').value.toLowerCase();$('wl').innerHTML=list.filter(p=>(p.code+' '+p.name+' '+p.category).toLowerCase().includes(q)).map(p=>`<button class="item" type="button" data-code="${esc(p.code)}"><span>${esc(p.name)}<br><span class="note">${esc(p.category)}</span></span><b>${see()?seen(p.price)+'/':''}${esc(unit(p.unit))}</b></button>`).join('')||'<p class="note">Nothing found. Sign in with signal if the list is empty.</p>'};$('wq').oninput=show;show();return}
  if(!i){$('v-items').innerHTML=all().map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.amount==null?'To finish':seen(l.amount)}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b> or <b>+ Work</b> on the map.</p>';return}
  const c=cost(i);let h='<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(i.kind==='plant')h+=field('name','Plant name',i.name)+'<label>Identify from a photo<input type="file" accept="image/*" id="pid"></label><div id="pres"></div>'+
   pick('band','Size (spread)',Object.entries(CALC.BANDS).map(([k,b])=>opt(k,b.label,i.band)).join(''))+
-  (i.band==='tree'?`<div class="row">${field('spread','Spread (m)',i.spread,N)}${i.action==='existing'?'':field('treePrice','Removal price, ex VAT (£)',i.treePrice,N)}</div>`:'')+
+  (i.band==='tree'?`<div class="row">${field('spread','Spread (m)',i.spread,N)}${i.action==='existing'||!owner?'':field('treePrice','Removal price, ex VAT (£)',i.treePrice,N)}</div>`:'')+
   `<div class="seg">${Object.entries(ACTION).map(([k,t])=>`<button class="btn ${i.action===k?'on':''}" type="button" data-act="${k}">${t}</button>`).join('')}</div>`;
  else{const it=prices[i.code]||{measure_type:'',name:'Item '+i.code},m=it.measure_type,vol=m==='volume'||m==='weight',bag=it.code==='88',digs=prices[i.code]&&CALC.digs(it);
   h+=`<h3>${esc(it.name)}</h3><div class="row">`+(m==='length_x_height'?field('height','Height (m)',i.height,N):'')+(vol?field('depthMm','Depth (mm)',i.depthMm,N):'')+
   field('amount',vol?'Or type the amount':m==='length'||m==='length_x_height'?'Or type the length (m)':m==='area'?'Or type the area (m²)':`How many (${esc(unit(it.unit))})`,i.amount,N)+
   (vol||bag?pick('amountUnit','In',(bag?opt('','bags',i.amountUnit):'')+opt('m3','m³',i.amountUnit)+(vol?opt('t','tonnes',i.amountUnit):'')):'')+
-  (it.riser_price!=null?field('risers','Number of risers',i.risers,N)+field('riserMm','Riser height (mm)',i.riserMm,N)+field('width','Step width (m)',i.width,N):'')+
+  (STEPS.includes(it.code)?field('risers','Number of risers',i.risers,N)+field('riserMm','Riser height (mm)',i.riserMm,N)+field('width','Step width (m)',i.width,N):'')+
   (digs&&m==='area'?field('digMm','Dig depth, for skips (mm)',i.digMm,N):'')+(digs&&m!=='area'&&m!=='volume'?field('digM3','Soil dug out, for skips (m³)',i.digM3,N):'')+'</div>'+
   (bag?`<p class="note">${c.qty} bags = ${CALC.p2(CALC.bagsToM3(c.qty,ctx))} m³</p>`:'')}
  h+=pick('stage','Stage',opt('','Automatic ('+STAGES[cost({...i,stage:''}).stage]+')',i.stage)+STAGES.map(s=>opt(s,s,i.stage)).join(''))+
@@ -185,12 +195,13 @@ async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toa
 const byStage=(lines,row)=>STAGES.map((s,n)=>{const l=lines.filter(x=>x.stage===n);return l.length?row(s,l):''}).join('');
 const schedule=L=>byStage(L,(s,l)=>`<h3>${s}</h3>`+l.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.qty)} ${esc(x.unit)}<br><span class="note">${esc(x.spec)}</span></p>`).join(''));
 function renderQuote(){if(!ctx||!P)return;const q=build(),L=all();
- $('v-quote').innerHTML=byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
+ document.querySelector('[data-tab=quote]').hidden=!see();
+ $('v-quote').innerHTML=!see()?'':byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
  (q.vat?`<p class="note r">Total ex VAT ${gbp(q.subtotal)} · VAT ${gbp(q.vat)}</p>`:'')+`<p class="total">${gbp(q.total)}</p><p class="note r">${q.includesVat||q.vat?'Including VAT':'No VAT'}</p>`+
  (q.missing?`<p class="need">${q.missing} item(s) still need a size or price.</p>`:'')+`<p class="note">${esc(CALC.footer(ctx))}</p>`+
  (owner?'<button class="btn pri" id="issue" type="button">Issue quote</button><p class="note">Saves this quote with today’s prices, so later changes never alter it. It isn’t emailed.</p>':'')+
  issued.map((r,n)=>`<button class="item" type="button" data-q="${n}"><span>Issued ${new Date(r.issued_at).toLocaleDateString('en-GB')}</span><b>${gbp(r.data.total)} · Print</b></button>`).join('');
- $('v-sched').innerHTML=`<div class="card"><b>Skips to order: ${q.skips.count}</b><br><span class="note">${q.skips.loose} m³ loose, ${esc(P.ground)} ground. ${L.some(l=>l.dug&&!l.covered)?'Some of these rates don’t include disposal, so check the skip cost.':'Not added to the price: disposal is already in the rates.'}</span></div>`+schedule(L)+'<button class="btn" id="printS" type="button">Print schedule</button>'}
+ $('v-sched').innerHTML=`<div class="card"><b>Skips to order: ${q.skips.count}</b><br><span class="note">${q.skips.loose} m³ loose, ${esc(P.ground)} ground. ${L.some(l=>l.dug&&!l.covered)?'Some of these rates don’t include disposal, so check the skip cost.':see()?'Not added to the price: disposal is already in the rates.':''}</span></div>`+schedule(L)+'<button class="btn" id="printS" type="button">Print schedule</button>'}
 const client=()=>(customers.find(c=>c.id===P.client)||{}).name||'';
 const print=h=>{$('doc').innerHTML=h;window.print()};
 $('v-sched').onclick=e=>{if(e.target.id==='printS')print(`<h2>Schedule of works</h2><p>${esc(P.name)}<br>${esc(client())}</p><p><b>Skips to order: ${build().skips.count}</b></p>${schedule(all())}`)};
@@ -205,7 +216,8 @@ $('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return 
 
 // ---------- start
 home();
-sb.auth.getSession().then(({data})=>{sess=data.session;$('signin').hidden=!!sess;if(sess)load().catch(x=>toast('Not up to date: '+x.message))});
+sb.auth.getSession().then(({data,error})=>{sess=data.session;signedOut=!sess&&!error;
+ if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;if(sess)load().catch(x=>toast('Not up to date: '+x.message))});
 addEventListener('online',()=>{if(sess)load().catch(()=>{})});
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
