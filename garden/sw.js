@@ -1,5 +1,5 @@
 // Garden tool offline worker: keeps the page, care rules and sign-in library on the phone.
-const CACHE='garden-v1';
+const CACHE='garden-v2';
 const CORE=['./','./index.html','./care.js','./manifest.webmanifest','../site-pack/lib/supabase.js','../icon-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('garden-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

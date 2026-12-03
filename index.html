@@ -1738,6 +1738,8 @@ async function claimImport(uid){
 let started=false;
 async function startApp(session){
   if(started)return;started=true;
+  // Came here from a tool (e.g. Garden plants) just to sign in? Go back to it now that the shared sign-in is done.
+  try{const r=localStorage.getItem('lg_return');if(r){localStorage.removeItem('lg_return');if(/^\/lakes-gardener-app\/[\w\-\/]*(index\.html)?$/.test(r)){location.replace(r);return;}}}catch(e){}
   document.body.classList.remove('signed-out');
   const uid=session.user.id;S.userEmail=session.user.email;
   try{const{data:ctx}=await SB.rpc('crew_context');if(ctx&&ctx.role==='gardener')return startCrew(ctx);}catch(e){}

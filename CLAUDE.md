@@ -1,0 +1,70 @@
+# The Lakes Gardener App — Project Notes for Claude
+
+## ⚠️ Git branches — read first
+
+* The LIVE branch is `gh-pages`. Every push to `gh-pages` goes live at https://thelakesgardener.github.io/lakes-gardener-app/
+* NEVER push to `main`. It is out of date and may still be linked to the old Netlify site on Collette's account (pushing could use her credits).
+* Work on `gh-pages`, and ask Alan before pushing, because a push changes the live app.
+
+## About me
+
+* I'm Alan, a gardener, designer and landscaper in Windermere, UK (business: The Lakes Gardener, ~7 years).
+* I'm new to coding. Explain things in plain English, step by step, and tell me exactly what to click.
+* I'm watching my credits: keep answers short, don't re-read the whole project unless needed, one task at a time.
+
+## What this app is
+
+* My own Jobber replacement: customers, visits, time per job, materials, invoices and receipts.
+* Goal: live and sellable by January 2027 as a monthly subscription for UK gardeners and landscapers.
+* Must stay cheap/free to run and easy to use on a phone on site.
+
+## Tech setup
+
+* Front end: web app (to be wrapped for the App Store and Google Play with Capacitor later).
+* Hosting: GitHub Pages, served from the `gh-pages` branch (moved off Netlify so Claude Code can work on it). Check this if anything looks different.
+* Database: Supabase. Checked 3 Dec 2026: the main app and all the tools use my own Supabase ("The Lakes Gardener" org, project lakes-gardener, London). Still check before changing any data.
+* Sign-in: one login for everything. Tools don't have their own sign-in form; if signed out, they send you to the main app, which brings you back. The Lakes Tools Android test app can't share Chrome's login, so use the tools in Chrome for now.
+* Email: Resend, sending invoices/receipts from thelakesgardener.co.uk.
+* NEVER touch Collette's Tooth Fairy 2 U app, her Supabase org or her Netlify sites.
+
+## Users and permissions
+
+* Owner: sees everything, including costs and customer settings.
+* Gardener/team member: enters time spent per job only. Can't see visit cost totals or change customer settings.
+
+## Core features (how they should work)
+
+* "Mark as done" on the first visit screen (most visits run to schedule).
+* One combined edit system for visits.
+* Extra visits ("parts") on a job, each with its own task and line items.
+* Hours x rate always visible to catch errors.
+* One-tap invoice and receipt emails.
+
+## Tools and features
+
+* Quote-from-the-map: trace a lawn on satellite imagery for an estimate, adjusted after the first-visit survey (built standalone).
+* UK plant library: name, height, spread, variegated, colour, evergreen/deciduous, flowering season only. RHS hardiness ratings (US zones converted, both shown with a caveat if marginal). Non-UK-hardy plants hidden as "exotics". Only plants available in the UK. Sources: my Vectorworks Landmark list + Proven Winners.
+* Plant ID + a care plan for each plant in each client's garden.
+* Garden measuring with phone GPS and mapping (no Moasure).
+* Site Pack (drawings): store all drawings, surveys and revisions per job. Our own DWG/DXF/PDF viewer and editor. Native DWG is a must (no conversion), and it must work offline on site.
+* Enquiry auto-reply: answers area questions ("do you cover Bowness?"), gives rough prices, takes quote requests by website chat or email.
+
+## CURRENT PRIORITY: make every feature work properly first
+
+Work through these one at a time, and test each before moving on:
+
+1. Garden plants and care section (in the tools app) — fixed 3 Dec 2026 (shared login, client list, camera or gallery). Waiting for Alan's OK to push live, then to test on his phone.
+2. Map quote — needs updating.
+3. Scheduling app — run and test end to end, especially sending invoices and receipts.
+4. Site Pack — needs tweaking.
+5. Move the app onto my own Supabase — already done (checked 3 Dec 2026). Still to do: disconnect the repo from Collette's Netlify site.
+
+## Paid tiers
+
+* Not decided yet. Decide once all features work properly. Don't build payment/subscription code until I say so.
+
+## Rules for working on this project
+
+* Don't break what already works. Test before saying something is done.
+* Explain any cost (subscriptions, paid services) before adding it.
+* When a decision is made or a to-do item is finished, update this file.
