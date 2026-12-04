@@ -29,9 +29,11 @@ Deno.serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const user = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
-    const { data: owner } = await user.rpc("sp_owner");
-    if (!owner) return json(403, { error: "Please sign in again" });
-    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!), store = admin.storage.from("lidar");
+    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    // The preload job has its own short-lived key and can only save tiles
+    const job = Array.isArray(body?.tile) && typeof body.key === "string" && (await admin.rpc("lidar_job_ok", { k: body.key })).data === true;
+    if (!job && !(await user.rpc("sp_owner")).data) return json(403, { error: "Please sign in again" });
+    const store = admin.storage.from("lidar");
     const room = async () => { const { data, error } = await admin.rpc("storage_used"); return !error && Number(data) < MAX_STORED; };
     const save = (e: number, n: number, b: Uint8Array) => store.upload(`${folder(e, n)}/${e}_${n}.bin`, b, { upsert: true, contentType: "application/octet-stream" });
 

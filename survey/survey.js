@@ -51,7 +51,7 @@ $('newBtn').onclick=()=>{P={id:uid('sv'),name:'New survey',client:'',type:'resid
 $('back').onclick=()=>{cancelDraw();topoOn=false;P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
 async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
- tab('site');PLANTS.load();await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
+ tab('site');if(sess)PLANTS.load(sb);await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
  if(sess&&owner&&navigator.onLine){const r=await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false});if(!r.error&&P&&P.id===id){issued=r.data;renderQuote()}}}
 
 // ---------- map or drawing underneath (drawings come from Site Pack's storage on this device, read only)
@@ -425,7 +425,7 @@ $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i
  else if(D.do==='list'){cancelDraw();sel=null;render()}
  else if(D.do==='del'){cancelDraw();P.items=P.items.filter(x=>x!==i);sel=null;save();render()}
  else if(D.do==='move'){if(i.kind==='plant')delete i.auto,startDraw({kind:'move',item:i},'Tap the new position');else{startDraw({kind:'shape',item:i,before:i.pts},MSG[shape(i)]);i.pts=[];delete i.deck;delete i.wall;render()}}};
-async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toast('Plant ID needs signal and a sign-in');$('pres').textContent='Identifying…';await PLANTS.load();
+async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toast('Plant ID needs signal and a sign-in');$('pres').textContent='Identifying…';await PLANTS.load(sb);
  try{const im=await createImageBitmap(f),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
   const r=await sb.functions.invoke('plant-id',{body:{images:[c.toDataURL('image/jpeg',.82)],organs:['auto']}});if(r.error)throw new Error('Plant ID didn’t answer, try again');if(sel!==i.id||!$('pres'))return;
   $('pres').innerHTML=((r.data.results||[]).slice(0,3).map(x=>plantRow({name:x.name,common:(x.common||[]).join(', ')},x.score+'%')).join('')||'<p>No confident match. Try a closer photo.</p>')+'<p class="note">Plant identification by Pl@ntNet.</p>'}
@@ -457,7 +457,7 @@ $('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return 
 // ---------- start
 home();
 sb.auth.getSession().then(({data,error})=>{sess=data.session;signedOut=!sess&&!error;
- if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;LEVELS.start(sess?sb:null);if(sess)load().catch(x=>toast('Not up to date: '+x.message))});
+ if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;if(sess)PLANTS.load(sb);else if(signedOut)PLANTS.forget();LEVELS.start(sess?sb:null);if(sess)load().catch(x=>toast('Not up to date: '+x.message))});
 addEventListener('online',()=>{near.k='';near().catch(()=>{});if(sess)load().catch(()=>{})});
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

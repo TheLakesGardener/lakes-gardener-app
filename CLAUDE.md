@@ -71,16 +71,16 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
 * Survey opens on the Survey plan (every plant at true scale). The Design plan hides Remove plants and shrinks Renovate ones.
 * + Work goes: shape → work type → item → price. Work types are grouped in `pricing/calc.js` (`WORK`).
 * Work that isn't on the rate card = the owner's own items (table `custom_items`, edited on the pricing page). Their price is used as typed plus the zone %, with no markup or April increase. Pressure washing is the first; Alan fills in its price.
-* Plant library: `plants/library.json` (9,729 plants: names, spread, tree or not) and `plants/search.js`. Rebuilt Dec 2026 from Alan's Vectorworks 2026 data and its UK Coblands set, because the earlier 11,348-plant file was never found. The repo is public, so it holds no Vectorworks descriptions. Check the Vectorworks licence before selling the app.
+* Plant library: private Supabase table `plant_library` (9,729 plants: names, spread, tree or not), read by `plants/search.js` for signed-in owners and their teams only. Moved out of the public repo Dec 2026 because the Vectorworks licence is unclear. Never put it back in the repo. Rebuilt from Alan's Vectorworks 2026 data because the earlier 11,348-plant file could not be found.
 * Site levels (Dec 2026): `survey/levels.js` reads Environment Agency LiDAR heights, saved on the phone for offline use and in the private Supabase bucket `lidar` (edge function `lidar`, stops at 800 MB). Always label them "Approximate – EA LiDAR, confirm on site" and credit "© Environment Agency".
 * Each survey has a finished floor level = 0.00 (`ffl`): Estimated, Steps, Client measured, From drawings, Measured, Laser-calibrated or Topo. The first three put "Levels to be confirmed on site" on quotes.
 * Decks: planning warning over 300 mm, guarding over 600 mm (both editable on the pricing page; no 450 mm company trigger). Guarding adds the handrail item (rate card 19) for edges that aren't against a wall.
 * `survey/step.html` = the client's "how high is your door step?" page (table `step_requests`, no client details in the link). `survey/buildings/` = OS OpenMap Local outlines for the Lakes.
-* The EA allows only about 20 height requests a minute. Don't preload the 15 km around Windermere until Alan OKs the storage size.
+* The EA allows only about 20 height requests a minute. The 15 km around Windermere (42 tiles) is preloaded by the `lidar-preload` job, which removes itself when finished.
 * Topo sheet (Dec 2026): `survey/topo.js` builds an indicative survey drawing from LiDAR and OS open data (`survey/roads/`, `survey/buildings/`). It is saved into Site Pack's own storage as `topo-sheet.dxf`, so Site Pack's code is unchanged. Its edges must match what `dwgview.js` works out, or positions shift on other devices.
 * Topo sheets are a premium feature: table `company_plan` (`topo_sheets`), one-site price on the pricing page. No payments yet.
 * Always keep the "Indicative desktop survey…" wording and the EA and OS credits on every sheet.
-* Not done yet: links from the tools page, and Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
+* The tools page links to the survey and pricing pages (Dec 2026). Not done yet: Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
 
 ## CURRENT PRIORITY: make every feature work properly first
 

@@ -88,6 +88,8 @@ const I={
 const TOOLS=[
  {name:'Schedule & invoices',desc:'Clients, visits, repeat work, invoices and receipts.',href:MAIN,icon:'cal',tags:['Core']},
  {name:'Map Quote',desc:'Trace lawns, beds and hedges on the satellite map and send an estimate.',href:'../map-quote/index.html',icon:'map',tags:['Core','Lawn & treatments']},
+ {name:'Site survey',desc:'Survey plants and levels on the map or a drawing, make a topo sheet, and get the quote and schedule of works.',href:'../survey/index.html',icon:'plan',tags:['Design & site','Works offline']},
+ {name:'Pricing',desc:'Your rates, markup, zones and own items. Owner only.',href:'../pricing/index.html',icon:'cal',tags:['Owner only']},
  {name:'Site Pack',desc:'DWG, DXF and PDF plans on site: revisions, pins, measuring, edits, DXF back to the designer.',href:'../site-pack/index.html',icon:'plan',tags:['Design & site','Works offline']},
  {name:'Garden plants & care',desc:'Photograph a plant, identify it, save it to the client’s garden and get its care plan by month.',href:'../garden/index.html',icon:'leaf',tags:['Plant care','Works offline']}];
 $('tools').innerHTML=TOOLS.map(t=>`<a class="tool" href="${t.href}">${I[t.icon]}<div><b>${esc(t.name)}</b><span>${esc(t.desc)}</span><div class="tags">${t.tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div></div></a>`).join('');

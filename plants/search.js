@@ -1,10 +1,21 @@
-// UK plant library search: PLANTS.load(), PLANTS.search('rhodo pon'), PLANTS.find('Rhododendron ponticum').
-// library.json rows are [botanical name, common names, spread in metres (0 = not known), 1 if a tree + 2 if sold by UK nurseries].
+// UK plant library search: PLANTS.load(supabase client), PLANTS.search('rhodo pon'), PLANTS.find('Rhododendron ponticum').
+// The library is in the private table plant_library, for signed-in owners and their teams only. A copy is kept on the device for offline use.
+// Its rows are [botanical name, common names, spread in metres (0 = not known), 1 if a tree + 2 if sold by UK nurseries].
 window.PLANTS = (() => {
   let rows = [], loading = null;
   const size = {}; // how many plants each genus has: the bigger, the more likely it's the one wanted
   const words = s => s.normalize('NFD').replace(/[̀-ͯ'’.]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && w !== 'x');
-  const load = () => loading = loading || fetch(new URL('../plants/library.json', location.href)).then(r => { if (!r.ok) throw new Error(r.status); return r.json() })
+  const KEY = 'plant-library', MONTH = 30 * 864e5;
+  async function get(sb) {
+    const box = await caches.open(KEY).catch(() => null), old = box && await box.match(KEY), saved = old && await old.json();
+    if (saved && Date.now() - saved.at < MONTH) return saved.rows;
+    const { data } = await sb.from('plant_library').select('rows').maybeSingle().then(r => r, () => ({}));
+    if (data && data.rows) { if (box) await box.put(KEY, new Response(JSON.stringify({ at: Date.now(), rows: data.rows }))).catch(() => {}); return data.rows }
+    if (saved) return saved.rows;
+    throw new Error('no library yet');
+  }
+  const forget = () => { rows = []; loading = null; return caches.delete(KEY).catch(() => {}) }; // signed out
+  const load = sb => loading = loading || get(sb)
     .then(l => { rows = l.map(([name, common, spread, flags]) => ({ name, common, spread, tree: !!(flags & 1), rank: (flags & 2 ? 0 : .06) + (name.includes("'") ? .05 : 0), latin: words(name), other: words(common), names: common.split(', ').map(words) }));
       rows.forEach(r => size[r.latin[0]] = (size[r.latin[0]] || 0) + 1) })
     .catch(() => { loading = null }); // no signal yet: names can still be typed, and it tries again next time
@@ -54,5 +65,5 @@ window.PLANTS = (() => {
   }
   // Library entry for a botanical name from plant ID
   const find = name => { const k = words(name).join(' '); return rows.find(r => r.latin.join(' ') === k) };
-  return { load, search, find };
+  return { load, forget, search, find };
 })();
