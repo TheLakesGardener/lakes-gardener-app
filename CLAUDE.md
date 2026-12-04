@@ -192,6 +192,16 @@ Every table has row-level security. Never turn it off.
 
 ## CURRENT PRIORITY: make every feature work properly first
 
+**NOW (agreed 4 Dec 2026, starts Sunday 6 Dec, after the Saturday demo): hone the existing scheduling, invoicing and receipts app so it's sellable to other gardeners and landscapers.**
+* Do NOT rebuild it. Work on the app as it is.
+* Keep all of Alan's real customers and data untouched.
+* Never email a real customer while testing. Use a test customer with Alan's own email address.
+* First a review only, with no changes, written in the report: what works, what's buggy, what's clunky, and what's missing to sell it. Most serious first (wrong money or lost visits at the top), with a time for each. Alan chooses what gets done.
+
+The plant ID and offline stages planned for the week of 7 December come after this, unless Alan says otherwise.
+
+Earlier list:
+
 Work through these one at a time, and test each before moving on:
 
 **BLOCKER (partly done):** Move Supabase organisation to alan@thelakesgardener.co.uk.
