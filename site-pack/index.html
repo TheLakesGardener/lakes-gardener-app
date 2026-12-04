@@ -157,6 +157,8 @@ aside h2{font-size:15px;margin:14px 0 8px}
 <script src="lib/pdfjs/pdf.worker.min.js"></script>
 <script src="lib/dwgview.js"></script>
 <script src="lib/supabase.js"></script>
+<script>/* Sign-in must never wait forever on another open page (same as pricing/calc.js) */{let stuck=false;window.signInLock=(name,wait,fn)=>new Promise((ok,no)=>{let ran=false;const go=()=>{if(ran)return;ran=true;return Promise.resolve().then(fn).then(ok,no)},t=setTimeout(()=>{stuck=true;go()},stuck?0:2000);
+if(!navigator.locks){clearTimeout(t);go()}else navigator.locks.request(name,()=>{clearTimeout(t);stuck=false;return go()}).catch(()=>go())})}</script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -532,7 +534,7 @@ window.__spSync=(ms)=>{clearTimeout(timer);timer=setTimeout(sync,ms||0)};
 window.__spFetchFile=async r=>{if(!sb||!sess||!navigator.onLine)return null;const {data,error}=await sb.storage.from('site-pack').download(r.remote);if(error)throw error;await put('img_'+r.id,data);return data};
 window.__spRunSync=sync;
 function init(){
- if(!sb&&window.supabase)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ if(!sb&&window.supabase)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:window.signInLock}});
  if(!sb){status('');return}
  sb.auth.getSession().then(({data})=>{sess=data.session;status(state);if(sess)window.__spSync(800)});
  sb.auth.onAuthStateChange((e,s)=>{sess=s;owner=null;status(state);if(s)window.__spSync(500)});

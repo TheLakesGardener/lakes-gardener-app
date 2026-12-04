@@ -11,6 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js" integrity="sha256-/anWf4DM5AdPeNY3O7E26Ew0yyNbipHF5ChAaNpt3EI=" crossorigin="anonymous"></script>
+<script>/* Sign-in must never wait forever on another open page (same as pricing/calc.js) */{let stuck=false;window.signInLock=(name,wait,fn)=>new Promise((ok,no)=>{let ran=false;const go=()=>{if(ran)return;ran=true;return Promise.resolve().then(fn).then(ok,no)},t=setTimeout(()=>{stuck=true;go()},stuck?0:2000);
+if(!navigator.locks){clearTimeout(t);go()}else navigator.locks.request(name,()=>{clearTimeout(t);stuck=false;return go()}).catch(()=>go())})}</script>
 <style>
 :root{
   --bg:#F2F7F8;--surface:#FFFFFF;--surface-2:#E8F1F3;--ink:#0F2328;--muted:#4B646C;--line:#DCE7EA;--moss:#0B6672;--on-moss:#FFFFFF;--tint:#DDF0F2;--fern:#2F7D4F;--lime:#F2B544;--due:#8A5A00;--over:#B42318;--word:#0F2328;
@@ -1710,7 +1712,7 @@ document.addEventListener('submit',async e=>{
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet();});
 
 /* ---------- start ---------- */
-const SB=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const SB=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:window.signInLock}});
 S.downloads={async save({filename,data}){const blob=data instanceof Blob?data:new Blob([data],{type:'text/csv'});const url=URL.createObjectURL(blob);
   const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}};
 function showLogin(msg){

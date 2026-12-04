@@ -73,6 +73,8 @@ input{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:1px sol
 </div></div>
 <div class="toast" id="toast"></div>
 <script src="../site-pack/lib/supabase.js"></script>
+<script>/* Sign-in must never wait forever on another open page (same as pricing/calc.js) */{let stuck=false;window.signInLock=(name,wait,fn)=>new Promise((ok,no)=>{let ran=false;const go=()=>{if(ran)return;ran=true;return Promise.resolve().then(fn).then(ok,no)},t=setTimeout(()=>{stuck=true;go()},stuck?0:2000);
+if(!navigator.locks){clearTimeout(t);go()}else navigator.locks.request(name,()=>{clearTimeout(t);stuck=false;return go()}).catch(()=>go())})}</script>
 <script>
 {
 const SB_URL='https://vrhxjbureynpkrohbnww.supabase.co',SB_KEY='sb_publishable_1GrmYyopoMB1bNIldUpI4w_wKQfw0_z';
@@ -113,7 +115,7 @@ const TODO=[
  ['next','iPhone App Store version (iPhone users can add the web version to the home screen today)']];
 $('todo').innerHTML=TODO.map(([s,t])=>`<li><span class="dot ${s==='next'?'next':''}"></span><span>${esc(t)}${s==='next'?' <span class="note">· next</span>':''}</span></li>`).join('');
 
-let sb=window.__sbClient||(window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null),sess=null;
+let sb=window.__sbClient||(window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:window.signInLock}}):null),sess=null;
 async function users(){
  if(!sess){$('users').innerHTML=`<p style="margin:0 0 10px">Not signed in on this device. Sign in once and every tool here uses the same login.</p><button class="btn pri" type="button" id="sIn">Sign in</button>`;$('sIn').onclick=()=>$('mLogin').classList.add('on');$('authBtn').textContent='Sign in';return}
  let role='';try{const {data}=await sb.rpc('crew_context');role=data&&data.role==='gardener'?`Gardener on ${data.businessName||'a team'}`:'Owner'}catch(e){}

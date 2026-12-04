@@ -87,7 +87,8 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
 * Trees found from LiDAR (`auto`) are suggestions only until confirmed. "Not there" positions are kept in `gone` on the survey. `survey/flown.json` = the year LiDAR was flown.
 * Maintenance = own items with work type `Maintenance`, priced per visit and kept out of the one-off total. Accepted quotes add unpriced visits to `schedule_items` (ids start `mq_`), so the customer's own price (Monthly contract) is what's charged.
 * "Save Kendal for offline" (`AREA` in `survey/survey.js`) keeps an area's heights and outlines on the phone. The `survey-data` cache must survive service worker updates.
-* `signInLock` (`pricing/calc.js`): sign-in must never wait forever on another open page. Use it in any new `createClient` (pricing and survey have it; the main app, Site Pack, Garden and tools page don't yet, ask Alan first).
+* `signInLock` (`pricing/calc.js`): sign-in must never wait forever on another open page. Use it in any new `createClient` (every page has it; the main app, Site Pack, Garden and tools page carry their own small copy).
+* Phones (under 768px): the survey panel is a bottom sheet (`sheet()` in `survey/survey.js`: 0 tabs only, 1 half, 2 full). `startDraw` collapses it and `stopDraw` puts it back.
 * The owner can type a missing own-item price inside a survey (saved to `custom_items`). "Change item" on a work keeps its shape.
 * Testing with real client drawings: never leave copies in this repo, it's public.
 * Always keep the "Indicative desktop survey…" wording and the EA and OS credits on every sheet.

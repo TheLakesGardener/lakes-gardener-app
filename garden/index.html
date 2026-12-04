@@ -112,6 +112,8 @@ ul.tasks{margin:6px 0 0;padding-left:18px}ul.tasks li{margin:3px 0}
  <div class="track" id="vTrack"></div><span class="mlabel" id="vMineLbl">Your photo</span><img class="mine" id="vMine" alt="Your photo – tap to enlarge"></div>
 <div class="toast" id="toast"></div>
 <script src="../site-pack/lib/supabase.js"></script>
+<script>/* Sign-in must never wait forever on another open page (same as pricing/calc.js) */{let stuck=false;window.signInLock=(name,wait,fn)=>new Promise((ok,no)=>{let ran=false;const go=()=>{if(ran)return;ran=true;return Promise.resolve().then(fn).then(ok,no)},t=setTimeout(()=>{stuck=true;go()},stuck?0:2000);
+if(!navigator.locks){clearTimeout(t);go()}else navigator.locks.request(name,()=>{clearTimeout(t);stuck=false;return go()}).catch(()=>go())})}</script>
 <script src="care.js"></script>
 <script>
 {
@@ -123,7 +125,7 @@ const safeImg=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za
 const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2800)};
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Phone storage is full – some photos may not be kept offline')}}};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let sb=window.__sbClient||(window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null);
+let sb=window.__sbClient||(window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:window.signInLock}}):null);
 let sess=null,plants=LS.get('gp_cache',[]),queue=LS.get('gp_queue',[]),customers=LS.get('gp_customers',[]),shots=[],picked=null;
 
 // ---------- tabs

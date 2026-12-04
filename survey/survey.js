@@ -56,7 +56,7 @@ $('newBtn').onclick=()=>{P={id:uid('sv'),name:'New survey',client:'',type:'resid
 $('back').onclick=()=>{cancelDraw();topoOn=false;P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
 async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];check=acc=null;$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
- tab('site');past={id,now:snapshot(),undo:[],redo:[],t:0};undoButtons();if(sess)PLANTS.load(sb);await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
+ sheet(1);tab('site');past={id,now:snapshot(),undo:[],redo:[],t:0};undoButtons();if(sess)PLANTS.load(sb);await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
  if(sess&&owner&&navigator.onLine){const r=await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false});if(!r.error&&P&&P.id===id){issued=r.data;renderQuote()}}}
 
 // ---------- map or drawing underneath (drawings come from Site Pack's storage on this device, read only)
@@ -126,8 +126,8 @@ const MSG={area:'Tap round the edge',line:'Tap along the line',point:'Tap each s
 const spreadOf=i=>i.band==='tree'?+i.spread||5:CALC.BANDS[i.band].spread; // real diameter in metres
 const pxPerM=()=>P.drawing?(ppm||1)*2**map.getZoom():256*2**map.getZoom()/(40075016.686*Math.cos(map.getCenter().lat*Math.PI/180));
 const tracing=()=>!!draw&&!!draw.item&&draw.item.kind==='surface',clear=()=>{if(src&&tiles)tiles.redraw()}; // contours, levels and trees are hidden while tracing
-function stopDraw(){const was=tracing();draw=null;if(was)clear();if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
-function startDraw(d,msg){cancelDraw();draw=d;if(tracing())clear();if(d.kind==='shape')findHouses();map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
+function stopDraw(){const was=tracing();draw=null;if(back0!=null){const n=back0;back0=null;sheet(Math.min(n,1))}if(was)clear();if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
+function startDraw(d,msg){cancelDraw();draw=d;back0=sheetAt;sheet(0);if(tracing())clear();if(d.kind==='shape')findHouses();map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
 function cancelDraw(){if(!draw)return;const d=draw;stopDraw();if(d.stop)d.stop();if(d.kind!=='shape')return;
  if(d.isNew){P.items=P.items.filter(x=>x!==d.item);sel=null}else d.item.pts=d.before;save()}
 $('addPlant').onclick=()=>startDraw({kind:'plant'},'Tap to place');
@@ -137,8 +137,8 @@ $('finish').onclick=()=>{const i=draw.item,n=MIN[shape(i)],done=draw.done;if(i.p
 $('undo').onclick=()=>{draw.item.pts.pop();save();render()};
 function plan(d){design=d;document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.view==='design')===d));renderLayers();paint()}
 $('views').onclick=e=>{if(e.target.dataset.view)plan(e.target.dataset.view==='design')};
-let lastTap=null;
-function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);return}const t=Date.now();
+let lastTap=null,sheetAt=1,back0=null,wide=null,shut=0; // the phone sheet: where it is, where it was before drawing
+function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);if(phone.matches&&sheetAt){clearTimeout(shut);shut=setTimeout(()=>sheet(0),320)}return}const t=Date.now();
  const twice=lastTap&&t-lastTap.t<400&&e.containerPoint.distanceTo(lastTap.p)<12;lastTap={t,p:e.containerPoint};if(twice)return; // a double tap counts once
  if(draw.kind==='at'){const go=draw.go;stopDraw();return go(p)}
  if(draw.kind==='shape'){draw.item.pts.push(snapTo(e.latlng)||p);save();return render()}
@@ -146,6 +146,8 @@ function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);
  stopDraw();sel=i.id;tab('items');save();render();
  const px=spreadOf(i)*pxPerM();if(px<20)map.setView(p,Math.min(map.getMaxZoom(),Math.ceil(map.getZoom()+Math.log2(20/px))),{animate:false})} // too far out to see it
 function paint(){if(!group||!P)return;group.clearLayers();
+ if(phone.matches&&draw&&draw.kind==='shape'&&draw.item.pts.length>=MIN[shape(draw.item)])$('barMsg').textContent=measured(draw.item); // the panel is out of the way
+
  P.items.forEach(i=>{if(!i.pts.length)return;let s;const on=i.id===sel;if(!on&&off.has(layerOf(i)))return;
   if(raw(i)){if(tracing())return;s=L.featureGroup([L.circle(i.pts[0],{color:'#6f7772',weight:on?4:2,dashArray:'6 6',radius:spreadOf(i)/2*(P.drawing?ppm||1:1),fillOpacity:on?.3:.08})]);s.getLayers()[0].bindTooltip('Suggested – confirm',{permanent:true,direction:'center',className:'plabel sug'});
    s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;tab('items');render()});s.addTo(group);return}
@@ -350,7 +352,7 @@ async function showOver(){if(overlay){overlay.remove();overlay=null}const o=P.ov
 // Two matching points line up a drawing that isn't on the grid
 async function align(rev){const v=await vecOf(rev),r=sheets.flatMap(s=>s.revs).find(x=>x.id===rev),pic=v&&await picture(r);if(!pic)return toast('Open this drawing once in Site Pack first');
  $('align').hidden=false;const am=L.map('amap',{crs:L.CRS.Simple,minZoom:-14,maxZoom:8,zoomSnap:.25,attributionControl:false}),b=[[-pic.h,0],[0,pic.w]];L.imageOverlay(pic.url,b).addTo(am);am.fitBounds(b);
- const ask=(onMap,msg)=>new Promise(ok=>{$('align').hidden=onMap;if(!onMap)am.invalidateSize();startDraw({kind:'at',go:ok,stop:()=>ok(null)},msg);if(!onMap)am.once('click',e=>{stopDraw();L.circleMarker(e.latlng,{radius:7,color:'#d0021b'}).addTo(am);ok([e.latlng.lat,e.latlng.lng])})});
+ const ask=(onMap,msg)=>new Promise(ok=>{$('align').hidden=onMap;startDraw({kind:'at',go:ok,stop:()=>ok(null)},msg);if(!onMap)am.invalidateSize();if(!onMap)am.once('click',e=>{stopDraw();L.circleMarker(e.latlng,{radius:7,color:'#d0021b'}).addTo(am);ok([e.latlng.lat,e.latlng.lng])})});
  const D=[],G=[];for(const n of ['first','second']){const d=await ask(false,`Tap the ${n} point on the drawing, like a house corner`);if(!d)break;const m=await ask(true,'Now tap the same point on the map');if(!m)break;D.push(real(v,d[1],-d[0]));G.push(LEVELS.grid(m))}
  $('align').hidden=true;am.remove();if(G.length<2)return render();
  const d=[D[1][0]-D[0][0],D[1][1]-D[0][1]],g=[G[1][0]-G[0][0],G[1][1]-G[0][1]],dl=Math.hypot(...d),gl=Math.hypot(...g);if(dl<1||gl<1){toast('Those points are too close together, try again');return render()}
@@ -404,7 +406,7 @@ function showSat(){const ok=onGrid(),b=$('dSat');b.hidden=!ok;b.setAttribute('ar
 function setSat(v){sat=v;LS.set('sv_sat',v);showSat();renderLayers()}
 
 // ---------- design mode: layers, snapping, undo and shortcuts. Same page as the phone; wider screens show more of it.
-const fine=matchMedia('(pointer:fine)'),desk=matchMedia('(min-width:1200px)');
+const fine=matchMedia('(pointer:fine)'),phone=matchMedia('(max-width:767px)'),desk=matchMedia('(min-width:1200px)');
 let snapOn=LS.get('sv_snap',true),off=new Set(LS.get('sv_off',[])),src=null,tiles=null,ghost=null,houses=[],past={undo:[],redo:[]};
 // Drawings are drawn in pieces, only the part on screen, so big ones stay sharp without filling the phone's memory
 function drawingLayer(v,r){const topo=/^topo-sheet/.test(r.file),marks=(r.marks||{}).cad||[];
@@ -494,8 +496,21 @@ let installer=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault()
 $('install').onclick=async()=>{if(!installer)return;installer.prompt();await installer.userChoice;installer=null;$('install').hidden=true};
 
 // ---------- panels. Typing only updates the totals; menus redraw the panel.
-function tab(n){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n))}
-$('tabs').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab)};
+function tab(n){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n));
+ if(!phone.matches||draw)return;if(!sheetAt)sheet(1);
+ const i=wide&&n==='items'&&P.items.find(x=>x.id===sel);if(i&&i.pts.length){const b=L.latLngBounds(i.pts);if(wide.intersects(b)&&!map.getBounds().pad(-.2).contains(b))map.fitBounds(b,{maxZoom:map.getZoom(),padding:[40,70],animate:false})}wide=null} // keep the item in view above the sheet
+// Phones: the panel is a sheet you drag (0 tabs only, 1 half, 2 full). Wider screens ignore it.
+function fitMap(){if(phone.matches&&map&&P)map.invalidateSize({animate:false,debounceMoveend:true})}
+function sheet(n){clearTimeout(shut);const w=$('work'),was=sheetAt;if(phone.matches&&map&&P)wide=!was&&n?map.getBounds():n?wide:null;sheetAt=n;w.dataset.sheet=n;w.classList.remove('drag');w.style.removeProperty('--s');$('grab').setAttribute('aria-expanded',n>0);fitMap()}
+$('grab').onclick=()=>sheet(sheetAt?sheetAt-1:1);
+{const el=$('panel'),w=$('work');let g=null;
+ el.addEventListener('pointerdown',e=>{if(phone.matches&&e.isPrimary&&e.target.closest('#grab,#tabs'))g={y:e.clientY,h:el.offsetHeight,id:e.pointerId,at:[[e.timeStamp,e.clientY]]}});
+ addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;if(!g.on){if(Math.abs(e.clientY-g.y)<8)return;g.on=true;el.setPointerCapture(g.id);w.classList.add('drag')}
+  g.at=[...g.at.filter(a=>e.timeStamp-a[0]<100),[e.timeStamp,e.clientY]];g.now=Math.max(70,Math.min(w.clientHeight,g.h+g.y-e.clientY));w.style.setProperty('--s',g.now+'px');fitMap()});
+ const end=e=>{if(!g||e.pointerId!==g.id)return;const d=g;g=null;if(!d.on)return;const H=w.clientHeight,[t,y]=d.at[0],v=e.type==='pointerup'&&e.timeStamp>t?(y-e.clientY)/(e.timeStamp-t):0,to=d.now+v*200;
+  sheet([70,H-.45*innerHeight,H].reduce((b,s,n,a)=>Math.abs(s-to)<Math.abs(a[b]-to)?n:b,0))};
+ addEventListener('pointerup',end);addEventListener('pointercancel',end)}
+$('tabs').onclick=e=>{if(e.target.dataset.tab){tab(e.target.dataset.tab);if(!sheetAt)sheet(1)}};
 const opt=(v,t,c)=>`<option value="${esc(v)}"${String(v)===String(c??'')?' selected':''}>${esc(t)}</option>`;
 const N='type="number" step="any" min="0" inputmode="decimal"',field=(k,l,v,x='')=>`<div class="f"><label>${l}<input data-k="${k}" value="${esc(v)}" ${x}></label></div>`;
 const pick=(k,l,o)=>`<div class="f"><label>${l}<select data-k="${k}">${o}</select></label></div>`;
