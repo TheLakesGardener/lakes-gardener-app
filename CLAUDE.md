@@ -70,12 +70,12 @@ Written for a fresh Claude Code session. State on the evening of 4 December 2026
 * Ignore `C:\Users\alan\Documents\CLAUDE.md`. It's an old set-up job for another project (tf2u-keepalive) and it's already done. Don't run it again.
 * Git is `C:\Program Files\Git\cmd\git.exe`. GitHub CLI: `%LOCALAPPDATA%\Programs\gh\bin\gh.exe` (signed in as TheLakesGardener). Neither is on PATH. There's no Python, Node or Java; Perl works in Git Bash.
 * The app is plain HTML and JavaScript with no build step. Files use Windows line endings: keep them.
-* When a survey file changes, raise the number in `survey/sw.js` (now `survey-v11`) so phones get it. After pushing, wait for GitHub Pages and check the live file matches.
+* When a survey file changes, raise the number in `survey/sw.js` (now `survey-v12`) so phones get it. After pushing, wait for GitHub Pages and check the live file matches.
 
 ### How to report to Alan
 
 * Plain English, short, exact clicks. Say what was tested, how, and what wasn't.
-* For anything long, add a numbered section to `C:\Users\alan\Downloads\claude-code-report.md` (Alan's other Claude chats read it). Next is section 18. Keep "HANDOVER" at the top up to date.
+* For anything long, add a numbered section to `C:\Users\alan\Downloads\claude-code-report.md` (Alan's other Claude chats read it). Next is section 20. Keep "HANDOVER" at the top up to date.
 * Ask before changing anything that already works, before pushing (it goes live), and before anything that costs money.
 * Never ask for keys or passwords in chat. Tests must never save files to Alan's Downloads or touch the real database.
 
@@ -114,7 +114,7 @@ Every table has row-level security. Never turn it off.
 * Database functions: `is_allowed`, `sp_owner` (whose data a person works on), `can_see_prices`, `price_list(zone)` (final prices), `pricing_context` (settings), `set_annual_increase` (April only), `crew_*` (what gardeners can see and do), `garden_customers` (client names for the team), `step_open` and `step_answer` (the only two that work signed out, with a one-off code).
 * Private file storage: `site-pack` (drawings) and `lidar` (heights, only reachable through the `lidar` function).
 * Server functions: `send-document` (invoice and receipt emails), `team-member`, `plant-id` (needs secret `PLANTNET_API_KEY`), `lidar`. Before editing one, compare the repo copy with the live one.
-* All database changes are kept in Supabase's migrations list (14 so far). Use a new migration for each change. Backups of the structure are in `notes\`.
+* All database changes are kept in Supabase's migrations list (15 so far). Use a new migration for each change. Backups of the structure are in `notes\`.
 
 ### Pricing rules agreed with Alan
 
@@ -137,6 +137,7 @@ Every table has row-level security. Never turn it off.
 * Surveys are saved on the device first, then sent to `survey_projects` when there's signal.
 * Opens on the Survey plan (every plant at true scale). The Design plan hides Remove plants and shrinks Renovate ones by 30%.
 * + Plant: one tap places it. + Work: shape → work type → item → price (types are grouped in `WORK` in `pricing/calc.js`). "Change item" keeps the shape.
+* Garden's "Place on a site plan" passes the identified plant to the survey page through `lg_place` in the browser's storage (kept 2 hours). Plants placed this way have `wide`, their exact spread, which sets the drawn size only. Prices still go by size band.
 * Surfaces (`kind:'surface'`) are never priced themselves: "Price work on this" makes a work item that follows the shape. Suggested surfaces (`guess`) and trees found from LiDAR (`auto`) are never priced or exported until confirmed. "Not there" positions are kept in `gone`.
 * Desktop mode is the same page, never a separate version. Under 768px = phone, 768px and over = design tools, 1200px and over = everything visible.
 * Phones: the panel is a bottom sheet (`sheet()`: 0 tabs only, 1 half, 2 full). `startDraw` collapses it and `stopDraw` puts it back. Map Quote has its own copy of this.
@@ -177,10 +178,11 @@ Every table has row-level security. Never turn it off.
 
 ### Unfinished
 
-* Own-item prices: filled in on 4 December except Pruning (hourly, but the app has no "per hour"). Alan to decide on Pruning, a minimum charge for Grass cutting, and whether the existing Leaf clearance price is right.
-* Plant ID choices, offline drawings and office sync: planned in section 17 of the report. Build nothing until Alan says go.
+* Own-item prices are all set (4 December). Pruning is per hour: type the hours as the amount. Small lawns use their own item, as the app has no minimum charge.
+* Plant ID, offline drawings and office sync (plan in section 17 of the report): stage 1 is live (4 December). Week of 7 December: stages 2 and 5, the offline unidentified-plant pin and a sync indicator. Stages 3, 4, 6, 7 and 8 wait until Alan asks.
+* Agreed: staff can create new surveys, but edits to an existing client's plan need Alan's approval (the database doesn't enforce this until stage 4). Topo sheets are the offline background for now; check EA aerial photos for Cumbria later. Alan approves anything with a price, staff approve work only.
 * The feature list under CURRENT PRIORITY in `CLAUDE.md`. The Supabase and email set-up there is on hold until Alan says so.
-* Alan found a couple of issues in the Kendal phone test. Details to follow.
+* Kendal phone test: signal problems, and some tools wouldn't load. Alan is re-testing at 9am on 5 December 2026 and will give exact details then.
 * No payment or subscription code until Alan says so.
 
 ### Testing
@@ -233,6 +235,27 @@ Next:
 * Site diary and snag list with sign-off before the final invoice.
 * UK plant library with availability checks.
 * iPhone App Store version (iPhone users can add the web version to the home screen today).
+
+## FINAL STAGES: SALE AND STORE PUBLICATION
+
+**Permanent section: never remove it. Only tick items off as they're done.**
+
+Facts agreed 3 Dec 2026:
+* Wrap the app with Capacitor for Google Play and the Apple App Store.
+* Costs: Apple Developer $99 a year, Google Play $25 once.
+* Google: a new personal account must run a closed test with 12 testers for 14 days before going live. Alan has 8 testers ready and is finding 4 more.
+* iPhone builds need a Mac or a paid cloud build service. This laptop also has no Android build tools yet.
+* Apple rejects apps that are just a website in a wrapper. Offline drawings, camera plant ID, GPS plant mapping and notifications are the native features that justify it.
+
+Stages, in order (after the current feature work):
+* [ ] **F1. Licences:** Landscape Library permission for rates, Vectorworks licence for plant data, Pl@ntNet paid plan when selling to other firms. **Must fix before sale:** LibreDWG (Site Pack's DWG reader) has a GPL-3.0 licence. Replace it, or get proper advice first.
+* [ ] **F2. Code protection:** decide on a private repo and where the test site is hosted, and clean up the GitHub history (details in the private notes).
+* [ ] **F3. Store-ready app:** Capacitor wrap, app icon, splash screen, offline working, camera, GPS and notifications checked on real phones.
+* [ ] **F4. Android:** install the build tools, Google Play developer account, then a closed test with 12 testers for 14 days.
+* [ ] **F5. iPhone:** Apple developer account, a Mac or cloud build, TestFlight test.
+* [ ] **F6. Store paperwork:** privacy policy, Google data safety form, Apple privacy labels, screenshots, descriptions, support email.
+* [ ] **F7. Payments and subscriptions:** no payment code until Alan says go.
+* [ ] **F8. Launch,** then the Landscape Library demo and pitch.
 
 ## Rules for working on this project
 

@@ -67,6 +67,8 @@ details{margin-top:12px}summary{cursor:pointer;min-height:44px;display:flex;alig
 <body>
 <header><a href="../hub/index.html" title="All tools">☰</a><h1 id="title">Site Survey</h1><button class="btn" id="back" type="button" hidden>All surveys</button></header>
 <div id="home"><div class="card" id="signin" hidden><p>Sign in to load prices and share surveys with your team.</p><button class="btn pri" id="goMain" type="button">Open the main app to sign in</button></div>
+ <div class="card" id="place" hidden><b>Place <i id="plName"></i> on a site plan</b><label for="plClient">Which site?</label><select id="plClient"></select><div id="plList"></div>
+  <label for="plPost">Or start a new plan from the map. Postcode (leave blank to use where you are)</label><input id="plPost" autocomplete="off" placeholder="e.g. LA9 4QG"><div class="row"><button class="btn pri" id="plNew" type="button">New plan from the map</button><button class="btn" id="plNo" type="button">Not now</button></div></div>
  <button class="btn pri" id="newBtn" type="button">+ New survey</button><button class="btn" id="install" type="button" hidden>Install the app on this device</button><button class="btn" id="offline" type="button" hidden></button><div id="projects" style="margin-top:12px"></div></div>
 <div id="work" hidden>
  <div class="mapwrap"><div id="map"></div><div class="hint" id="hint"></div><div id="align" hidden><div id="amap"></div></div>

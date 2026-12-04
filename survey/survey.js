@@ -32,7 +32,7 @@ async function flush(){if(sending||!ready||!navigator.onLine)return;sending=true
   if(JSON.stringify(p)===sent)queue.shift();LS.set('sv_queue',queue)}}finally{sending=false}}
 async function load(){
  const [c,role,cust]=await Promise.all([sb.rpc('pricing_context'),sb.rpc('crew_context'),sb.rpc('garden_customers')]);
- ctx=need(c);LS.set('sv_ctx',ctx);owner=(need(role)||{}).role==='owner';customers=need(cust);LS.set('sv_customers',customers);ready=true;
+ ctx=need(c);LS.set('sv_ctx',ctx);owner=(need(role)||{}).role==='owner';LS.set('sv_owner',owner);customers=need(cust);LS.set('sv_customers',customers);ready=true;
  if(!see())Object.keys(localStorage).filter(k=>k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));
  await flush();const rows=need(await sb.from('survey_projects').select('id,data,deleted').order('updated_at',{ascending:false}).limit(1000));
  const tree=Object.fromEntries((see()?need(await sb.from('survey_private').select('project_id,data')):[]).map(r=>[r.project_id,r.data]));
@@ -46,17 +46,18 @@ async function getPrices(){const z=P.zone||'',k='sv_prices_'+z;
 const tryPrices=()=>getPrices().catch(x=>toast('Prices not updated: '+x.message));
 
 // ---------- list of surveys
-function home(){$('projects').innerHTML=projects.filter(p=>!p.deleted).map(p=>`<button class="item" type="button" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="note">${p.type==='business'?'Business':'Residential'} · ${p.items.filter(i=>!raw(i)).length} items</span></span><b>›</b></button>`).join('')||'<p class="note">No surveys yet.</p>'}
+function home(){placeCard();$('projects').innerHTML=projects.filter(p=>!p.deleted).map(p=>`<button class="item" type="button" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="note">${p.type==='business'?'Business':'Residential'} · ${p.items.filter(i=>!raw(i)).length} items</span></span><b>›</b></button>`).join('')||'<p class="note">No surveys yet.</p>'}
 const AREA={name:'Kendal',at:[351500,492700],r:4000};let saving='';
 async function offline(){const b=$('offline'),n=sess?await LEVELS.missing(AREA.at,AREA.r).catch(()=>null):null;b.hidden=!n&&!saving;b.disabled=!!saving;b.textContent=saving||`Save ${AREA.name} for offline (about ${Math.max(1,Math.round((n||0)*.11))} MB)`}
 $('offline').onclick=async()=>{if(!navigator.onLine)return toast('This needs signal');saving=`Saving ${AREA.name}…`;offline();let ok=false;
  try{const m=await LEVELS.saveArea(AREA.at,AREA.r,(d,t)=>{saving=`Saving ${AREA.name}: ${Math.round(d/t*100)}%. Keep this page open`;$('offline').textContent=saving});ok=!m;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();toast(ok?`${AREA.name} is saved on this device`:`${m} pieces didn’t save. Tap the button again.`)}catch(x){toast('Not all saved: '+x.message)}saving='';offline()};
 $('projects').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.id)};
-$('newBtn').onclick=()=>{P={id:uid('sv'),name:'New survey',client:'',type:'residential',zone:'',ground:'normal',days:1,vehicles:1,deliveries:0,drawing:'',postcode:'',site:null,items:[]};projects.unshift(P);save();open(P.id)};
+const blank=()=>({id:uid('sv'),name:'New survey',client:'',type:'residential',zone:'',ground:'normal',days:1,vehicles:1,deliveries:0,drawing:'',postcode:'',site:null,items:[]});
+$('newBtn').onclick=()=>{P=blank();projects.unshift(P);save();open(P.id)};
 $('back').onclick=()=>{cancelDraw();topoOn=false;P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
-async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];check=acc=null;$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
- sheet(1);tab('site');past={id,now:snapshot(),undo:[],redo:[],t:0};undoButtons();if(sess)PLANTS.load(sb);await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
+async function open(id,then){P=projects.find(p=>p.id===id);sel=null;issued=[];check=acc=null;$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
+ sheet(1);tab('site');past={id,now:snapshot(),undo:[],redo:[],t:0};undoButtons();if(sess)PLANTS.load(sb);await base();plan(false);if(then)then();await tryPrices();render();checkAsk().catch(()=>{});
  if(sess&&owner&&navigator.onLine){const r=await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false});if(!r.error&&P&&P.id===id){issued=r.data;renderQuote()}}}
 
 // ---------- map or drawing underneath (drawings come from Site Pack's storage on this device, read only)
@@ -123,10 +124,10 @@ function build(){const L=all(),out=L.filter(l=>l.amount&&!l.maint);const z=ctx.z
 
 // ---------- placing and drawing on the map
 const MSG={area:'Tap round the edge',line:'Tap along the line',point:'Tap each spot'},MIN={area:3,line:2,point:1};
-const spreadOf=i=>i.band==='tree'?+i.spread||5:CALC.BANDS[i.band].spread; // real diameter in metres
+const spreadOf=i=>i.band==='tree'?+i.spread||5:+i.wide>0?+i.wide:CALC.BANDS[i.band].spread; // real diameter in metres
 const pxPerM=()=>P.drawing?(ppm||1)*2**map.getZoom():256*2**map.getZoom()/(40075016.686*Math.cos(map.getCenter().lat*Math.PI/180));
 const tracing=()=>!!draw&&!!draw.item&&draw.item.kind==='surface',clear=()=>{if(src&&tiles)tiles.redraw()}; // contours, levels and trees are hidden while tracing
-function stopDraw(){const was=tracing();draw=null;if(back0!=null){const n=back0;back0=null;sheet(Math.min(n,1))}if(was)clear();if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
+function stopDraw(){const was=tracing();draw=null;gpsOff();if(back0!=null){const n=back0;back0=null;sheet(Math.min(n,1))}if(was)clear();if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
 function startDraw(d,msg){cancelDraw();draw=d;back0=sheetAt;sheet(0);if(tracing())clear();if(d.kind==='shape')findHouses();map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
 function cancelDraw(){if(!draw)return;const d=draw;stopDraw();if(d.stop)d.stop();if(d.kind!=='shape')return;
  if(d.isNew){P.items=P.items.filter(x=>x!==d.item);sel=null}else d.item.pts=d.before;save()}
@@ -142,7 +143,7 @@ function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);
  const twice=lastTap&&t-lastTap.t<400&&e.containerPoint.distanceTo(lastTap.p)<12;lastTap={t,p:e.containerPoint};if(twice)return; // a double tap counts once
  if(draw.kind==='at'){const go=draw.go;stopDraw();return go(p)}
  if(draw.kind==='shape'){draw.item.pts.push(snapTo(e.latlng)||p);save();return render()}
- let i=draw.item;if(draw.kind==='plant'){i={id:uid('p'),kind:'plant',pts:[p],name:'',band:'medium',action:'existing',treePrice:'',spread:5,stage:''};P.items.push(i)}else i.pts=[p];
+ let i=draw.item;if(draw.kind==='plant'){i={id:uid('p'),kind:'plant',pts:[p],name:'',band:'medium',action:'existing',treePrice:'',spread:5,stage:''};if(draw.put)draw.put(i);P.items.push(i)}else i.pts=[p];
  stopDraw();sel=i.id;tab('items');save();render();
  const px=spreadOf(i)*pxPerM();if(px<20)map.setView(p,Math.min(map.getMaxZoom(),Math.ceil(map.getZoom()+Math.log2(20/px))),{animate:false})} // too far out to see it
 function paint(){if(!group||!P)return;group.clearLayers();
@@ -567,6 +568,7 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
  const c=cost(i);let h='<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(i.kind==='plant')h+='<div class="pname"><div class="f"><label>Plant name<input data-k="name" id="pname" value="'+esc(i.name)+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing to search"></label><div class="drop" id="drop" hidden></div></div><label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-photo></label><label class="btn">Choose file<input type="file" accept="image/*" data-photo></label></div><div id="pres"></div>'+
   pick('band','Size (spread)',Object.entries(CALC.BANDS).map(([k,b])=>opt(k,b.label,i.band)).join(''))+
+  ('wide' in i&&i.band!=='tree'?field('wide','Spread (m)',i.wide,N)+(i.wide?'':'<p class="need">No size in the plant library. Type how wide it is.</p>'):'')+
   (isTree(i)?`<div class="row">${i.band==='tree'?field('spread','Spread (m)',i.spread,N):''}${i.action==='existing'||!owner?'':field('treePrice','Tree surgery price to remove, ex VAT (£)',i.treePrice,N)}</div>${i.action==='renovate'&&owner?`<p class="note">Renovating is ${ctx.renovatePct}% of this price.</p>`:''}`:'')+
   (i.band!=='tree'&&i.tall>=4?`<button class="btn wide" type="button" data-do="under">${i.under?'It’s the tall tree: I’ll enter a price':'It’s a smaller plant, not the tall tree or building'}</button>`:'')+(i.tall?`<p>Tallest thing here: about <b>${i.tall} m</b>. <span class="note">${APPROX}</span></p>`:'')+
   `<div class="seg">${Object.entries(ACTION).map(([k,t])=>`<button class="btn ${i.action===k?'on':''}" type="button" data-act="${k}">${t}</button>`).join('')}</div>`;
@@ -582,18 +584,20 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
  pick('stage','Stage',opt('','Automatic ('+STAGES[cost({...i,stage:''}).stage]+')',i.stage)+STAGES.slice(0,5).map(s=>opt(s,s,i.stage)).join('')))+
  `<div id="amt">${money(c)}</div>${c.noPrice&&owner&&i.code.startsWith('c:')?priceBox(i):''}<div class="row">${i.from?`<button class="btn" type="button" data-id="${esc(i.from)}">See the surface</button>`:`<button class="btn" type="button" data-do="move">${i.kind==='plant'?'Move':'Redraw'}</button>`}${i.kind==='work'?'<button class="btn" type="button" data-do="change">Change item</button>':''}<button class="btn warn" type="button" data-do="del">Delete</button></div>`;
  $('v-items').innerHTML=h}
-$('v-items').oninput=e=>{const i=P.items.find(x=>x.id===sel),k=e.target.dataset.k;if(!i||!k||e.target.tagName==='SELECT')return;delete i.auto;i[k]=e.target.value;if(k==='name'){if(i.name!==i.lib)delete i.lib;drop(i.name)}save();light()};
+$('v-items').oninput=e=>{const i=P.items.find(x=>x.id===sel),k=e.target.dataset.k;if(!i||!k||e.target.tagName==='SELECT')return;delete i.auto;i[k]=e.target.value;if(k==='name'){if(i.name!==i.lib)delete i.lib;drop(i.name)}
+ if(k==='wide'&&+i.wide>0){const v=+i.wide;i.band=v<=1?'small':v<=2?'medium':v<=4?'large':'tree';if(v>4)i.spread=v;$('v-items').querySelector('[data-k=band]').value=i.band}save();light()};
 // ---------- plant name: search the library, or identify from a photo
 const plantRow=(p,right)=>`<button class="item" type="button" data-name="${esc(p.name)}"><span><b>${esc(p.name)}</b>${p.common?`<br><span class="note">${esc(p.common)}</span>`:''}</span>${right?`<b>${esc(right)}</b>`:''}</button>`;
 function drop(t){const d=$('drop');if(!d)return;const m=PLANTS.search(t);d.innerHTML=m.map(p=>plantRow(p)).join('');d.hidden=!m.length;d.scrollTop=0}
-function namePlant(i,name){const p=PLANTS.find(name);i.name=p?p.name:name;delete i.lib;if(!p)return;i.lib=p.name;
+function namePlant(i,name){const p=PLANTS.find(name);i.name=p?p.name:name;delete i.lib;if('wide' in i)i.wide=p&&p.spread&&!p.tree?p.spread:'';if(!p)return;i.lib=p.name;
  if(p.spread){i.band=p.tree?'tree':p.spread<=1?'small':p.spread<=2?'medium':'large';if(p.tree)i.spread=p.spread}}
 // On a phone the panel covers the map while typing a name, so the matches aren't behind the keyboard.
 $('v-items').addEventListener('focusin',e=>{if(e.target.id==='pname'){$('work').classList.add('typing');$('v-items').scrollTop=0}});
 $('v-items').addEventListener('focusout',()=>setTimeout(()=>{const a=document.activeElement;if(a&&(a.id==='pname'||a.closest('#drop')))return;$('work').classList.remove('typing');if($('drop'))$('drop').hidden=true},300));
 $('v-items').onchange=e=>{const i=P.items.find(x=>x.id===sel),k=e.target.dataset.k;if(!i)return;
  if('photo' in e.target.dataset){identify(i,e.target.files[0]);e.target.value='';return}
- if(k&&e.target.tagName==='SELECT'){delete i.auto;i[k]=e.target.value;save();render()}};
+ if(k==='wide'&&i.band==='tree')setTimeout(()=>{if(sel===i.id)render()},300); // now a tree: ask for its price
+ if(k&&e.target.tagName==='SELECT'){delete i.auto;i[k]=e.target.value;if(k==='band'&&'wide' in i)i.wide='';save();render()}};
 $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=P.items.find(x=>x.id===sel),D=b.dataset;
  if(D.id){cancelDraw();sel=D.id;wtype='';render()}
  else if(D.shape){const n=workItem(D.shape);startDraw({kind:'shape',item:n,isNew:true},MSG[D.shape]);P.items.push(n);sel=n.id;render()}
@@ -676,6 +680,35 @@ $('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return 
 
 $('v-quote').oninput=e=>{const k=e.target.dataset.a;if(k&&acc)acc[k]=e.target.value};
 $('v-quote').onchange=e=>{if(e.target.id==='checkWith'){check=+e.target.value;renderQuote()}};
+
+// ---------- a plant identified on the Garden page, waiting to be placed on a plan (kept for 2 hours)
+const waiting=()=>{const w=LS.get('lg_place',null);return w&&w.rec&&w.rec.name&&Date.now()-w.at<72e5?w:null};
+function placeCard(){const w=waiting();$('place').hidden=!w;if(!w)return;const v=w.client||'',c=customers.find(x=>x.id===v),boss=owner||!ready&&LS.get('sv_owner',false);$('plName').textContent=w.rec.name;
+ $('plClient').innerHTML=opt('','The site I’m surveying now',v)+customers.map(x=>opt(x.id,x.name,v)).join('');
+ const L=projects.filter(p=>!p.deleted&&(p.client||'')===v).slice(0,8);
+ $('plList').innerHTML=!L.length?(c?'<p class="note">No plan for this client yet.</p>':''):v&&!boss?'<p class="note">Changes to an existing client’s plan need the owner’s approval. Ask them to add this plant.</p>':L.map(p=>`<button class="item" type="button" data-put="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="note">${p.drawing?'On a drawing':'On the map'}</span></span><b>Place here ›</b></button>`).join('');
+ const pc=c&&/[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}/i.exec(c.address||'');if($('plPost').dataset.c!==v){$('plPost').dataset.c=v;$('plPost').value=pc?pc[0].toUpperCase():''}}
+$('plClient').onchange=e=>{const w=waiting();if(w)LS.set('lg_place',{...w,client:e.target.value});placeCard()};
+$('plNo').onclick=()=>{localStorage.removeItem('lg_place');placeCard()};
+$('plList').onclick=e=>{const b=e.target.closest('[data-put]');if(b)open(b.dataset.put,placing)};
+$('plNew').onclick=async()=>{const w=waiting(),pc=$('plPost').value.trim().toUpperCase(),b=$('plNew');if(!w)return placeCard();let site=null;b.disabled=true;
+ try{if(pc){let r;try{r=await (await fetch('https://api.postcodes.io/postcodes/'+encodeURIComponent(pc.replace(/\s/g,'')))).json()}catch(x){return toast('Postcode search needs signal. Leave it blank to use where you are.')}
+   if(!r.result||r.result.latitude==null)return toast('Postcode not found');site=[r.result.latitude,r.result.longitude]}
+  else{site=await new Promise(ok=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),()=>ok(null),{enableHighAccuracy:true,timeout:10000}):ok(null));if(!site)return toast('Couldn’t find where you are. Type the postcode instead.')}
+ }finally{b.disabled=false}
+ const c=customers.find(x=>x.id===w.client),z=ctx&&CALC.zoneAt(site,ctx.zones);P={...blank(),name:c?c.name:pc||'New site',client:c?c.id:'',postcode:pc,site,zone:z?z.id:''};projects.unshift(P);save();open(P.id,placing)};
+function placing(){const w=waiting();if(!w)return;if(P.drawing&&!ppm)return toast($('hint').textContent||'This drawing has no scale yet');const name=w.rec.name;
+ startDraw({kind:'plant',put:i=>{setTimeout(()=>{const a=$('v-items').querySelector('[data-act]');if(a&&sel===i.id)a.scrollIntoView({block:'center'})},60);i.wide='';namePlant(i,name);localStorage.removeItem('lg_place');if(P.client&&!P.drawing&&!P.items.length)gardenRecord(w.rec);
+  if(!i.lib&&sess)PLANTS.load(sb).then(()=>{if(P&&P.items.includes(i)&&i.name===name&&!i.wide&&PLANTS.find(name)){namePlant(i,name);save();render()}})}},`Tap where it is: ${name}`);gpsOn()}
+// First plant for a client with no plan: it goes in their Garden record too, with its care plan
+function gardenRecord(rec){const c=customers.find(x=>x.id===P.client),p={...rec,customerId:P.client,customerName:c?c.name:P.name};LS.set('gp_cache',[p,...LS.get('gp_cache',[])]);LS.set('gp_queue',[...LS.get('gp_queue',[]),{op:'up',p}]);
+ if(sess&&navigator.onLine)sb.from('garden_plants').upsert({id:p.id,customer_id:p.customerId,data:p,deleted:false,updated_by:p.by},{onConflict:'owner_id,id'}).then(r=>{if(!r.error)LS.set('gp_queue',LS.get('gp_queue',[]).filter(q=>!q.p||q.p.id!==p.id))},()=>{})}
+// Where the phone thinks it is: a guide only, the plant goes exactly where it's tapped
+let gw=null,gl=null;
+function gpsOff(){if(gw!=null)navigator.geolocation.clearWatch(gw);if(gl)gl.remove();gw=gl=null}
+function gpsOn(){gpsOff();if(!navigator.geolocation)return;const c=map.getCenter(),grid=!P.drawing||LEVELS.isGrid(en([c.lat,c.lng]));if(!grid)return;const g=gl=L.layerGroup().addTo(map);
+ gw=navigator.geolocation.watchPosition(({coords:q})=>{if(gl!==g)return;const ll=[q.latitude,q.longitude],p=P.drawing?back()(LEVELS.grid(ll)):ll,o={color:'#1a73e8',interactive:false};g.clearLayers();
+  L.circle(p,{...o,weight:1,fillOpacity:.12,radius:q.accuracy*(P.drawing?ppm:1)}).addTo(g);L.circleMarker(p,{...o,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1,radius:7}).bindTooltip(`You, within about ${Math.ceil(q.accuracy)} m`,{permanent:true,direction:'top',className:'plabel'}).addTo(g)},()=>{},{enableHighAccuracy:true,maximumAge:5000})}
 
 // ---------- start
 home();

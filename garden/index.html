@@ -86,6 +86,7 @@ ul.tasks{margin:6px 0 0;padding-left:18px}ul.tasks li{margin:3px 0}
  <div id="results"></div>
  <div class="card" id="saveCard" hidden>
   <div class="bot" id="pickName"></div><div class="note" id="pickCommon"></div>
+  <div class="row"><button class="btn pri" id="placeBtn" type="button" style="flex:1">Place on a site plan</button></div>
   <label for="manualName" id="manualLbl" hidden>Botanical name (e.g. Hydrangea macrophylla)</label><input id="manualName" hidden placeholder="Genus species 'Cultivar'">
   <label for="ptype">Plant type (sets the care plan)</label><select id="ptype"></select>
   <label for="where">Where in the garden</label><input id="where" placeholder="e.g. Front border, left of the gate">
@@ -192,11 +193,16 @@ addEventListener('popstate',()=>closeViewer(false)); // phone back button closes
  $('vTrack').addEventListener('touchend',e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0,dx=Math.abs(e.changedTouches[0].clientX-x0);y0=null;if(dy>90&&dy>dx*1.5)closeViewer()},{passive:true})}
 
 // ---------- save + sync (works offline, sends when back in signal)
+const record=async(cid,name)=>({id:'gp'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),customerId:cid,customerName:name,name:picked.name,common:picked.common||[],genus:picked.genus||'',family:picked.family||'',score:picked.score??null,
+  type:$('ptype').value,location:$('where').value.trim(),notes:$('pnotes').value.trim(),photo:shots[0]?await shrinkData(shots[0],480):null,added:new Date().toISOString(),by:sess?(sess.user.email||'').split('@')[0]:'site'});
+// The survey page takes it from here: it asks which site, then you tap the spot
+$('placeBtn').onclick=async()=>{if(!picked||!picked.name)return toast('Choose a match or type the plant name');
+ const c=$('cust').value,w={at:Date.now(),client:c==='__other'?'':c,rec:await record('','')},put=()=>localStorage.setItem('lg_place',JSON.stringify(w));
+ try{put()}catch(e){w.rec.photo=null;try{put()}catch(x){return toast('Phone storage is full')}}location.href='../survey/index.html'};
 $('saveBtn').onclick=async()=>{if(!picked||!picked.name)return toast('Choose a match or type the plant name');
  const cid=$('cust').value;if(!cid)return toast('Choose the client first');
  const name=cid==='__other'?$('custOther').value.trim():custName(cid);if(!name)return toast('Type the client name');
- const p={id:'gp'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),customerId:cid==='__other'?'name:'+name.toLowerCase():cid,customerName:name,name:picked.name,common:picked.common||[],genus:picked.genus||'',family:picked.family||'',score:picked.score??null,
-  type:$('ptype').value,location:$('where').value.trim(),notes:$('pnotes').value.trim(),photo:shots[0]?await shrinkData(shots[0],480):null,added:new Date().toISOString(),by:sess?(sess.user.email||'').split('@')[0]:'site'};
+ const p=await record(cid==='__other'?'name:'+name.toLowerCase():cid,name);
  plants.unshift(p);LS.set('gp_cache',plants);queue.push({op:'up',p});LS.set('gp_queue',queue);
  picked=null;shots=[];$('saveCard').hidden=true;$('results').innerHTML='';$('shots').innerHTML='';$('photo').value='';$('where').value='';$('pnotes').value='';
  toast(`Saved to ${name}'s garden`);flush()};
