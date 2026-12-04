@@ -128,6 +128,12 @@ window.TOPO = (() => {
     g(0, 'ENDSEC'); g(0, 'EOF'); return o.join('\r\n') + '\r\n';
   }
 
+  // Makes a box as big as the sheet it will be printed on, at the same scale
+  function page(B) {
+    const mm = 72 / 25.4, w = 1190.55 - 232 - 84, h = 841.89 - 56, S = [100, 200, 250, 500, 750, 1000, 1250, 2500, 5000].find(s => (B[2] - B[0]) * 1000 / s * mm <= w && (B[3] - B[1]) * 1000 / s * mm <= h); if (!S) return B;
+    const k = S / 1000 / mm * .4999, x = (B[0] + B[2]) / 2, y = (B[1] + B[3]) / 2; return [x - w * k, y - h * k, x + w * k, y + h * k];
+  }
+
   // A3 landscape PDF to a standard scale, with the title block down the right
   async function toPDF(shapes, B, title) {
     const W = 1190.55, H = 841.89, M = 28, side = 232, mm = 72 / 25.4, w = W - side - M * 3, h = H - M * 2, S = [100, 200, 250, 500, 750, 1000, 1250, 2500, 5000].find(s => (B[2] - B[0]) * 1000 / s * mm <= w && (B[3] - B[1]) * 1000 / s * mm <= h) || 10000, k = 1000 / S * mm;
@@ -139,17 +145,47 @@ window.TOPO = (() => {
     Object.keys(LAYERS).forEach(l => shapes.filter(s => s.l === l && l !== 'NOTES').forEach(s => { const c = colour(s, l); if (s.t) { const [x, y] = X(s.at); text(s.t, x, y, Math.max(3.6, Math.min(7, s.h * k)), false, c) } else line(s.p.map(X), c, l === 'BOUNDARY' ? 1.4 : s.w ? .8 : .35, s.c) }));
     o.push('Q'); const rect = (x, y, a, b) => line([[x, y], [x + a, y], [x + a, y + b], [x, y + b]], '#1b1b1b', .8, true); rect(M, M, w, h); const L = W - side - M; rect(L, M, side, h);
     let y = H - M - 26; const para = (t, size, bold, gap = 1.35) => wrap(t, Math.floor((side - 20) / size / .5)).forEach(s => { text(s, L + 10, y, size, bold); y -= size * gap });
-    para(title.name, 15, true); para('Indicative topographical survey', 10, true); y -= 4; title.lines.forEach(t => para(t, 9)); para(`Scale 1:${S} at A3`, 9, true); para(new Date().toLocaleDateString('en-GB'), 9); y -= 12;
+    para(title.name, 15, true); para(title.kind || 'Indicative topographical survey', 10, true); y -= 4; title.lines.forEach(t => para(t, 9)); para(`Scale 1:${S} at A3`, 9, true); para(new Date().toLocaleDateString('en-GB'), 9); y -= 12;
     // north arrow and scale bar
     line([[L + 30, y - 46], [L + 30, y]], '#1b1b1b', 1.2); line([[L + 23, y - 14], [L + 30, y], [L + 37, y - 14]], '#1b1b1b', 1.2); text('N', L + 25, y + 4, 12, true); text('Grid north', L + 12, y - 58, 7);
-    const step = [1, 2, 5, 10, 20, 50, 100, 200].find(s => s * k * 2 > 60) || 500; [0, 1].forEach(i => { const x = L + 80 + i * step * k; line([[x, y - 30], [x + step * k, y - 30], [x + step * k, y - 24], [x, y - 24]], '#1b1b1b', .8, true); if (!i) o.push(`0.1 0.1 0.1 rg ${f(x)} ${f(y - 30)} ${f(step * k)} 6 re f`) }); [0, 1, 2].forEach(i => text(i * step + (i === 2 ? ' m' : ''), L + 78 + i * step * k, y - 41, 7)); y -= 84;
+    const step = [1, 2, 5, 10, 20, 50, 100, 200].find(s => s * k * 2 > 60) || 500; [0, 1].forEach(i => { const x = L + 64 + i * step * k; line([[x, y - 30], [x + step * k, y - 30], [x + step * k, y - 24], [x, y - 24]], '#1b1b1b', .8, true); if (!i) o.push(`0.1 0.1 0.1 rg ${f(x)} ${f(y - 30)} ${f(step * k)} 6 re f`) }); [0, 1, 2].forEach(i => text(i * step + (i === 2 ? ' m' : ''), L + 62 + i * step * k, y - 41, 7)); y -= 84;
     text('Legend', L + 10, y, 10, true); y -= 16; Object.entries(LAYERS).forEach(([l, v]) => { if (!v[2] || !shapes.some(s => s.l === l)) return; line([[L + 10, y + 3], [L + 34, y + 3]], v[0], l === 'BOUNDARY' || l === 'BUILDINGS' ? 1.6 : .9); text(v[2], L + 42, y, 8.5); y -= 14 });
-    text('Roof heights are above the ground beside them.', L + 10, y, 7); y -= 22; para('Datum', 10, true); para(title.datum, 8); y -= 8; para(NOTE, 8, true); y -= 6; para(CREDIT, 7.5); if (title.extra) { y -= 6; para(title.extra, 8, true) }
-    const bytes = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255), body = new Uint8Array(await new Response(new Blob([bytes(o.join('\n'))]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-    const font = n => `<< /Type /Font /Subtype /Type1 /BaseFont /${n} /Encoding /WinAnsiEncoding >>`, parts = [], at = []; let len = 0; const add = b => { b = typeof b === 'string' ? bytes(b) : b; parts.push(b); len += b.length };
-    add('%PDF-1.4\n'); ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>`, null, font('Helvetica'), font('Helvetica-Bold')].forEach((s, i) => { at.push(len); add(`${i + 1} 0 obj\n`); if (s) add(s); else { add(`<< /Length ${body.length} /Filter /FlateDecode >>\nstream\n`); add(body); add('\nendstream') } add('\nendobj\n') });
-    const x = len; add(`xref\n0 7\n0000000000 65535 f \n${at.map(a => String(a).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`);
+    if (title.note == null) { text('Roof heights are above the ground beside them.', L + 10, y, 7); y -= 22; para('Datum', 10, true); para(title.datum, 8) } y -= 8; para(title.note ?? NOTE, 8, true); y -= 6; para(title.credit ?? CREDIT, 7.5); if (title.extra) { y -= 6; para(title.extra, 8, true) }
+    return pdf([o.join('\n')], W, H);
+  }
+
+  // Puts finished pages into a PDF file
+  async function pdf(pages, W, H) {
+    const bytes = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255), parts = [], at = []; let len = 0;
+    const add = b => { b = typeof b === 'string' ? bytes(b) : b; parts.push(b); len += b.length }, obj = (...b) => { at.push(len); add(`${at.length} 0 obj\n`); b.forEach(add); add('\nendobj\n') };
+    const font = n => `<< /Type /Font /Subtype /Type1 /BaseFont /${n} /Encoding /WinAnsiEncoding >>`;
+    add('%PDF-1.4\n'); obj('<< /Type /Catalog /Pages 2 0 R >>'); obj(`<< /Type /Pages /Kids [${pages.map((p, i) => 5 + i * 2 + ' 0 R').join(' ')}] /Count ${pages.length} >>`); obj(font('Helvetica')); obj(font('Helvetica-Bold'));
+    for (const [i, p] of pages.entries()) {
+      obj(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents ${6 + i * 2} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`);
+      const body = new Uint8Array(await new Response(new Blob([bytes(p)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+      obj(`<< /Length ${body.length} /Filter /FlateDecode >>\nstream\n`, body, '\nendstream');
+    }
+    const x = len, n = at.length + 1;
+    add(`xref\n0 ${n}\n0000000000 65535 f \n${at.map(a => String(a).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${n} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`);
     return new Blob(parts, { type: 'application/pdf' });
   }
-  return { build, toVec, toDXF, toPDF, notes, circle, NOTE, CREDIT };
+
+  // An issued quote as an A4 PDF
+  async function quotePDF(d, date, stages) {
+    const W = 595.28, H = 841.89, M = 48, R = W - M, pages = []; let o, y;
+    const gbp = n => '£' + (+n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), win = { '–': '\x96', '’': '\x92', '‘': '\x91', '−': '-', '“': '\x93', '”': '\x94' };
+    const wide = (t, s) => [...t].reduce((a, c) => a + (/[ .,:;'|il]/.test(c) ? .278 : /[A-Z]/.test(c) ? .69 : .556), 0) * s;
+    const page = () => { o = []; pages.push(o); y = H - M }, room = h => { if (y - h < M) page() };
+    const put = (t, x, s, bold) => o.push(`BT /F${bold ? 2 : 1} ${s} Tf 0.1 0.1 0.1 rg ${x.toFixed(2)} ${y.toFixed(2)} Td (${[...String(t)].map(a => win[a] || (a.charCodeAt(0) < 256 ? a : '?')).join('').replace(/[\\()]/g, '\\$&')}) Tj ET`);
+    const para = (t, s, bold, w = R - M) => wrap(String(t), Math.floor(w / s / .5)).forEach(l => { room(s * 1.35); put(l, M, s, bold); y -= s * 1.35 }), right = (t, s, bold, x = R) => put(t, x - wide(t, s), s, bold);
+    page(); para(d.final ? 'Final quote' : 'Quote', 22, true); y -= 4; [d.name, d.client, date].filter(Boolean).forEach(t => para(t, 11)); y -= 12;
+    stages.forEach((name, n) => {
+      const l = d.lines.filter(x => x.stage === n); if (!l.length) return; room(60); para(name, 12, true); o.push(`0.18 0.37 0.24 RG 0.8 w ${M} ${(y + 8).toFixed(2)} m ${R} ${(y + 8).toFixed(2)} l S`); y -= 6;
+      l.forEach(x => { room(44); right(gbp(x.shown), 10, true); right(`${x.qty} ${x.unit}${x.rate == null ? '' : ' @ ' + gbp(x.rate)}`, 8.5, false, R - 75); para(x.name, 10, true, 235); if (x.spec) para(x.spec, 8, false, 330); y -= 7 }); y -= 6;
+    });
+    room(70); if (d.vat) { right('Total ex VAT ' + gbp(d.subtotal), 10); y -= 14; right('VAT ' + gbp(d.vat), 10); y -= 14 } y -= 6; right(`Total ${gbp(d.total)}${d.includesVat ? ' including VAT' : ''}`, 15, true); y -= 26;
+    if (d.levels) para(d.levels, 10, true); para(d.footer || '', 9);
+    return pdf(pages.map(p => p.join('\n')), W, H);
+  }
+  return { build, toVec, toDXF, toPDF, page, quotePDF, notes, circle, NOTE, CREDIT };
 })();

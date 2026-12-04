@@ -22,7 +22,7 @@ const STEPS=['20','21','84','85','86'];
 const noPrices=p=>({...p,items:p.items.map(({treePrice,...i})=>i)}),treePrices=p=>Object.fromEntries(p.items.filter(i=>i.treePrice).map(i=>[i.id,i.treePrice]));
 
 // ---------- save and share (works offline, sends when back in signal)
-function save(){LS.set('sv_projects',projects);if(P&&!queue.includes(P.id))queue.push(P.id);LS.set('sv_queue',queue);clearTimeout(save.t);save.t=setTimeout(()=>(ready?flush():sess&&navigator.onLine?load():Promise.resolve()).catch(()=>{}),1200)}
+function save(){remember();LS.set('sv_projects',projects);if(P&&!queue.includes(P.id))queue.push(P.id);LS.set('sv_queue',queue);clearTimeout(save.t);save.t=setTimeout(()=>(ready?flush():sess&&navigator.onLine?load():Promise.resolve()).catch(()=>{}),1200)}
 let sending=false;
 async function flush(){if(sending||!ready||!navigator.onLine)return;sending=true;
  try{while(queue.length){const id=queue[0],p=projects.find(x=>x.id===id),sent=JSON.stringify(p);
@@ -50,8 +50,8 @@ $('projects').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.data
 $('newBtn').onclick=()=>{P={id:uid('sv'),name:'New survey',client:'',type:'residential',zone:'',ground:'normal',days:1,vehicles:1,deliveries:0,drawing:'',postcode:'',site:null,items:[]};projects.unshift(P);save();open(P.id)};
 $('back').onclick=()=>{cancelDraw();topoOn=false;P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
-async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
- tab('site');if(sess)PLANTS.load(sb);await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
+async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];check=null;$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
+ tab('site');past={id,now:snapshot(),undo:[],redo:[],t:0};undoButtons();if(sess)PLANTS.load(sb);await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
  if(sess&&owner&&navigator.onLine){const r=await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false});if(!r.error&&P&&P.id===id){issued=r.data;renderQuote()}}}
 
 // ---------- map or drawing underneath (drawings come from Site Pack's storage on this device, read only)
@@ -69,13 +69,15 @@ async function picture(r){
   g.beginPath();o.pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));if(o.t==='cloud')g.closePath();g.stroke()});
  return {url:c.toDataURL('image/png'),w,h,doc:v&&{minX:v.minX,maxY:v.maxY,unitM:v.unitM,topo:LEVELS.readTopo(v)}}}
 async function base(){if(map)map.remove();ppm=doc=fd=null;walls=[];lv=false;renderLevels.change=false;near.k='';$('hint').textContent='';
- sheets=(await kv('sheets'))||[];const rev=sheets.flatMap(s=>s.revs).find(r=>r.id===P.drawing),d=rev&&await picture(rev);if(d)doc=d.doc;overlay=null;
+ src=tiles=null;houses=[];sheets=(await kv('sheets'))||[];const rev=sheets.flatMap(s=>s.revs).find(r=>r.id===P.drawing),v=rev&&/^d(wg|xf)$/.test(rev.kind)?await kv('vec_'+rev.id):null;let d=null;
+ if(v){src=DWGV.build(v);if(/^topo-sheet/.test(rev.file))['TREES','PLANTS','WORKS'].forEach(k=>{if(src.layers[k])src.layers[k].on=false}); // the survey draws these itself
+  d={w:v.w,h:v.h,doc:{minX:v.minX,maxY:v.maxY,unitM:v.unitM,topo:LEVELS.readTopo(v)}}}else if(rev&&!/^d(wg|xf)$/.test(rev.kind))d=await picture(rev);if(d)doc=d.doc;overlay=null;
  if(P.drawing){map=L.map('map',{crs:L.CRS.Simple,minZoom:-14,maxZoom:8,zoomSnap:.25,attributionControl:false});
-  if(d){const b=[[-d.h,0],[0,d.w]];L.imageOverlay(d.url,b).addTo(map);map.fitBounds(b);ppm=rev.ppm;if(!ppm)$('hint').textContent='This drawing has no scale. Set it in Site Pack (Scale), then come back.'}
+  if(d){const b=[[-d.h,0],[0,d.w]];tiles=src?drawingLayer(src,rev):L.imageOverlay(d.url,b);map.fitBounds(b);tiles.addTo(map);ppm=rev.ppm;if(!ppm)$('hint').textContent='This drawing has no scale. Set it in Site Pack (Scale), then come back.'}
   else{map.setView([0,0],0);$('hint').textContent='This drawing isn’t on this device yet. Open it once in Site Pack, then come back.'}}
- else{map=L.map('map').setView(P.site||[54.38,-2.91],P.site?19:13);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
+ else{map=L.map('map').setView(P.site||[54.38,-2.91],P.site?19:13);tiles=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   const pts=P.items.flatMap(i=>i.pts);if(pts.length)map.fitBounds(L.latLngBounds(pts),{maxZoom:20,padding:[40,40]})}
- group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()})}
+ baseOn();renderLayers();ghost=L.layerGroup().addTo(map);map.on('mousemove',follow);group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()})}
 
 // ---------- measuring (metres)
 const flat=pts=>{if(P.drawing)return ppm?pts.map(p=>[p[1]/ppm,p[0]/ppm]):null;const R=6371008.8,r=Math.PI/180,c=Math.cos(pts[0][0]*r);return pts.map(p=>[R*p[1]*r*c,R*p[0]*r])};
@@ -109,8 +111,8 @@ function build(){const L=all(),out=L.filter(l=>l.amount);const z=ctx.zones.find(
 const MSG={area:'Tap round the edge',line:'Tap along the line',point:'Tap each spot'},MIN={area:3,line:2,point:1};
 const spreadOf=i=>i.band==='tree'?+i.spread||5:CALC.BANDS[i.band].spread; // real diameter in metres
 const pxPerM=()=>P.drawing?(ppm||1)*2**map.getZoom():256*2**map.getZoom()/(40075016.686*Math.cos(map.getCenter().lat*Math.PI/180));
-function stopDraw(){draw=null;$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
-function startDraw(d,msg){cancelDraw();draw=d;map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
+function stopDraw(){draw=null;if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
+function startDraw(d,msg){cancelDraw();draw=d;if(d.kind==='shape')findHouses();map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
 function cancelDraw(){if(!draw)return;const d=draw;stopDraw();if(d.stop)d.stop();if(d.kind!=='shape')return;
  if(d.isNew){P.items=P.items.filter(x=>x!==d.item);sel=null}else d.item.pts=d.before;save()}
 $('addPlant').onclick=()=>startDraw({kind:'plant'},'Tap to place');
@@ -118,27 +120,27 @@ $('addWork').onclick=()=>{cancelDraw();sel='new';tab('items');renderItems();$('v
 $('cancel').onclick=()=>{cancelDraw();render()};
 $('finish').onclick=()=>{const i=draw.item,n=MIN[shape(i)],done=draw.done;if(i.pts.length<n)return toast(`Tap at least ${n} point${n>1?'s':''} first`);stopDraw();if(done)return done();wtype='';save();tab('items');render()};
 $('undo').onclick=()=>{draw.item.pts.pop();save();render()};
-function plan(d){design=d;document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.view==='design')===d));paint()}
+function plan(d){design=d;document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.view==='design')===d));renderLayers();paint()}
 $('views').onclick=e=>{if(e.target.dataset.view)plan(e.target.dataset.view==='design')};
 let lastTap=null;
 function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);return}const t=Date.now();
  const twice=lastTap&&t-lastTap.t<400&&e.containerPoint.distanceTo(lastTap.p)<12;lastTap={t,p:e.containerPoint};if(twice)return; // a double tap counts once
  if(draw.kind==='at'){const go=draw.go;stopDraw();return go(p)}
- if(draw.kind==='shape'){draw.item.pts.push(p);save();return render()}
+ if(draw.kind==='shape'){draw.item.pts.push(snapTo(e.latlng)||p);save();return render()}
  let i=draw.item;if(draw.kind==='plant'){i={id:uid('p'),kind:'plant',pts:[p],name:'',band:'medium',action:'existing',treePrice:'',spread:5,stage:''};P.items.push(i)}else i.pts=[p];
  stopDraw();sel=i.id;tab('items');save();render();
  const px=spreadOf(i)*pxPerM();if(px<20)map.setView(p,Math.min(map.getMaxZoom(),Math.ceil(map.getZoom()+Math.log2(20/px))),{animate:false})} // too far out to see it
 function paint(){if(!group||!P)return;group.clearLayers();
- P.items.forEach(i=>{if(!i.pts.length)return;let s;const on=i.id===sel;
+ P.items.forEach(i=>{if(!i.pts.length)return;let s;const on=i.id===sel;if(!on&&off.has(layerOf(i)))return;
   if(i.kind==='plant'){if(design&&i.action==='remove')return;
    const shrink=design&&i.action==='renovate'?1-(ctx?ctx.shrinkPct[i.band]:30)/100:1,o={color:COLOR[i.action],weight:2};
    // same outline for every plant, so only the spread changes the size; the selected one is filled more strongly
    s=L.featureGroup([L.circle(i.pts[0],{...o,radius:spreadOf(i)/2*(P.drawing?ppm||1:1)*shrink,dashArray:i.action==='remove'?'6 5':null,fillOpacity:on?.5:.2}),L.circleMarker(i.pts[0],{...o,radius:2,fillOpacity:1})]);
-   const t=design||i.action==='existing'?i.name:ACTION[i.action]+(i.name?': '+i.name:'');if(t)s.getLayers()[0].bindTooltip(esc(t),{permanent:true,direction:'bottom',className:'plabel'})}
+   const t=design||i.action==='existing'?i.name:ACTION[i.action]+(i.name?': '+i.name:'');if(t&&!off.has('Names'))s.getLayers()[0].bindTooltip(esc(t),{permanent:true,direction:'bottom',className:'plabel'})}
   else{const k=shape(i),o={color:'#1769aa',weight:on?5:3,fillOpacity:.2},dots=()=>i.pts.map(p=>L.circleMarker(p,{...o,radius:6}));
    s=L.featureGroup(k==='point'?dots():[k==='line'?L.polyline(i.pts,o):L.polygon(i.pts,o),...(draw&&draw.item===i?dots():[]),...(on&&i.deck&&!(draw&&draw.item===i)?corners(i):[])])}
-  s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group)});
- if(P.sheet&&P.sheet.pts.length){const o={color:'#d0021b',weight:2,dashArray:'8 5',fill:false,interactive:false};L.polygon(P.sheet.pts,o).addTo(group);if(draw&&draw.item===P.sheet)P.sheet.pts.forEach(p=>L.circleMarker(p,{...o,radius:6,dashArray:null}).addTo(group))}
+  s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group);if(on&&!draw&&fine.matches)grips(i,s)});
+ if(P.sheet&&P.sheet.pts.length&&(!off.has('Boundary')||draw)){const o={color:'#d0021b',weight:2,dashArray:'8 5',fill:false,interactive:false};L.polygon(P.sheet.pts,o).addTo(group);if(draw&&draw.item===P.sheet)P.sheet.pts.forEach(p=>L.circleMarker(p,{...o,radius:6,dashArray:null}).addTo(group))}
  if(draw&&draw.kind==='at'&&walls.length){const c=map.getCenter(),o=back([c.lat,c.lng]);walls.forEach(b=>L.polygon(b.map(o),{color:'#fff',weight:2,dashArray:'5 4',fill:false,interactive:false}).addTo(group))}
  const spot=(p,t,c)=>L.marker(p,{icon:icon(t,c),interactive:false}).addTo(group);if(fd&&fd.door)spot(fd.door,'0.00','door');if(fd&&fd.shots)fd.shots.forEach((x,n)=>spot(x.p,n+1,''))}
 
@@ -150,6 +152,7 @@ const APPROX='Approximate – EA LiDAR, confirm on site. © Environment Agency',
 const m2=v=>{v=Math.round(v*100)/100;return(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+' m'},lim=k=>ctx&&ctx[k]!=null?+ctx[k]:{planningMm:300,guardingMm:600}[k];
 // map position to grid metres, and back
 const en=p=>!P.drawing?LEVELS.grid(p):doc?[(p[1]+doc.minX)*doc.unitM,(doc.maxY+p[0])*doc.unitM]:null;
+const xy=p=>en(p)||(P.drawing&&ppm?[p[1]/ppm,p[0]/ppm]:null);
 const back=at=>P.drawing?([e,n])=>[n/doc.unitM-doc.maxY,e/doc.unitM-doc.minX]:LEVELS.backFrom(at);
 const height=(q,f)=>!q?null:f&&f.how==='topo'?LEVELS.topo(f.spots,q):LEVELS.isGrid(q)?LEVELS.ground(q):null,ground=(p,f=P.ffl)=>height(en(p),f);
 // Where the floor is, on the same scale as the ground heights. null = something still needed
@@ -281,9 +284,9 @@ function sheetPanel(){const s=PS(),f=(k,l)=>field(k,l,s[k],N),o=P.over,b='<butto
  (s.rev?`<div class="card"><b>Topo sheet ready</b><p class="note">${esc(s.told||'')}</p><a class="btn pri wide" href="../site-pack/index.html">Open in Site Pack</a>${P.drawing===s.rev?'<button class="btn wide" type="button" data-t="map">Survey on the satellite map</button>':'<button class="btn wide" type="button" data-t="sheet">Survey on the sheet</button>'}<div class="row"><button class="btn f" type="button" data-t="pdf">PDF</button><button class="btn f" type="button" data-t="dxf">DXF</button></div></div>`:'')+
  `<p class="note">${TOPO.NOTE} ${TOPO.CREDIT}</p>`}
 // Plants and works as they are now
-function liveShapes(){const out=[],h=.6;P.items.forEach(i=>{if(!i.pts.length)return;const q=i.pts.map(en);
- if(i.kind==='plant'){const l=raw(i)?'TREES':'PLANTS',t=(i.action==='existing'?'':ACTION[i.action]+': ')+(i.name||(i.tall?i.tall+' m':'')),o=l==='PLANTS'&&i.action!=='existing'?{colour:COLOR[i.action]}:{};
-  out.push({l,p:TOPO.circle(q[0],spreadOf(i)/2),c:true,...o},{l,p:TOPO.circle(q[0],.15,6),c:true,...o});if(t)out.push({l,t,at:[q[0][0]+.3,q[0][1]-.8],h,...o});return}
+function liveShapes(shown){const out=[],h=.6;P.items.forEach(i=>{if(!i.pts.length||shown&&off.has(layerOf(i)))return;const q=i.pts.map(xy);if(!q[0])return;
+ if(i.kind==='plant'){if(shown&&design&&i.action==='remove')return;const small=shown&&design&&i.action==='renovate'?1-(ctx?ctx.shrinkPct[i.band]:30)/100:1;const l=raw(i)?'TREES':'PLANTS',t=(i.action==='existing'||shown&&design?'':ACTION[i.action]+': ')+(i.name||(i.tall?i.tall+' m':'')),o=l==='PLANTS'&&i.action!=='existing'?{colour:COLOR[i.action]}:{};
+  out.push({l,p:TOPO.circle(q[0],spreadOf(i)/2*small),c:true,...o},{l,p:TOPO.circle(q[0],.15,6),c:true,...o});if(t)out.push({l,t,at:[q[0][0]+.3,q[0][1]-.8],h,...o});return}
  const k=shape(i),c=cost(i);(k==='point'?q.map(p=>({l:'WORKS',p:TOPO.circle(p,.3,8),c:true})):[{l:'WORKS',p:q,c:k==='area',w:true}]).forEach(s=>out.push(s));out.push({l:'WORKS',t:`${c.name} ${size(i).join(' ')}`,at:q[0],h})});return out}
 async function compute(trees){const s=PS(),o=P.over,v=o&&await vecOf(o.rev);let spots=P.ffl&&P.ffl.how==='topo'?P.ffl.spots:null,lines=null;const local=!!spots;
  if(v){const t=LEVELS.readTopo(v).spots.map(p=>[...turn(o.T,p),p[2]]);if(t.length)spots=t;lines=v.groups.filter(g=>v.layers[g.layer]&&v.layers[g.layer].on).flatMap(g=>g.lines.map(l=>{const q=[];for(let i=0;i<l.length;i+=2)q.push(turn(o.T,real(v,l[i],l[i+1])));return q}))}
@@ -306,8 +309,7 @@ async function buildSheet(){busy='Building the sheet. This takes a few seconds�
  catch(x){toast('Not built: '+x.message)}busy='';if(P===p)render()}
 async function saveSheet(kind){try{const d=await compute(false),shapes=[...d.shapes,...liveShapes()],name=(P.name.replace(/[^\w\- ]+/g,'')||'Site')+' topo sheet.'+kind;
   const b=kind==='dxf'?new Blob([TOPO.toDXF([...shapes,...TOPO.notes(d,labels())])],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,lines:[client(),P.postcode].filter(Boolean),datum:datum(),extra:unsure()});
-  const f=new File([b],name,{type:b.type});if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]}))try{return await navigator.share({files:[f],title:name})}catch(x){if(x.name==='AbortError')return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}catch(x){toast('Not saved: '+x.message)}}
+  await give(b,name)}catch(x){toast('Not saved: '+x.message)}}
 // Moves the whole survey between the satellite map and a drawing on the national grid. False if either isn't on the grid.
 async function moveBase(id){const each=f=>{P.items.forEach(i=>i.pts=i.pts.map(p=>f(p)));[P.ffl,P.ask].forEach(o=>o&&['door','at'].forEach(k=>{if(o[k])o[k]=f(o[k])}));if(P.ffl&&P.ffl.shots)P.ffl.shots.forEach(s=>s.p=f(s.p));if(P.sheet)P.sheet.pts=P.sheet.pts.map(p=>f(p))};
  const v=id&&await vecOf(id),all=[];if(id&&(!v||!LEVELS.isGrid(real(v,0,0))))return false;each(p=>{all.push(en(p));return p});if(!all.every(LEVELS.isGrid))return false;
@@ -342,13 +344,103 @@ async function sheetClick(t){const s=PS();
  else if(t==='map'||t==='sheet'){if(!await moveBase(t==='map'?'':s.rev))toast('This sheet isn’t on this device yet. Open it once in Site Pack.');render()}
  else saveSheet(t)}
 
+// ---------- design mode: layers, snapping, undo and shortcuts. Same page as the phone; wider screens show more of it.
+const fine=matchMedia('(pointer:fine)'),desk=matchMedia('(min-width:1200px)');
+let snapOn=LS.get('sv_snap',true),off=new Set(LS.get('sv_off',[])),src=null,tiles=null,ghost=null,houses=[],past={undo:[],redo:[]};
+// Drawings are drawn in pieces, only the part on screen, so big ones stay sharp without filling the phone's memory
+function drawingLayer(v,r){const topo=/^topo-sheet/.test(r.file),marks=(r.marks||{}).cad||[];
+ const parts=v.data.groups.map(g=>({g,box:g.lines.map(l=>{let a=1e12,b=1e12,c=-1e12,d=-1e12;for(let i=0;i<l.length;i+=2){if(l[i]<a)a=l[i];if(l[i]>c)c=l[i];if(l[i+1]<b)b=l[i+1];if(l[i+1]>d)d=l[i+1]}return[a,b,c,d]})}));
+ const shown=n=>v.layers[n]&&v.layers[n].on&&!off.has('L:'+n);
+ const paintTile=(t,k,c)=>{const S=2**c.z,x0=c.x*256/S,y0=c.y*256/S,w=256/S,m=4/S,g=t.getContext('2d');g.setTransform(k*S,0,0,k*S,-x0*S*k,-y0*S*k);g.fillStyle='#fff';g.fillRect(0,0,v.w,v.h);g.lineJoin='round';
+  parts.forEach(({g:q,box})=>{if(!shown(q.layer))return;g.beginPath();let any=0;box.forEach((b,n)=>{if(b[0]>x0+w+m||b[2]<x0-m||b[1]>y0+w+m||b[3]<y0-m)return;any=1;const l=q.lines[n];g.moveTo(l[0],l[1]);for(let i=2;i<l.length;i+=2)g.lineTo(l[i],l[i+1])});
+   if(any){g.strokeStyle=q.color;g.lineWidth=(topo&&q.layer==='BUILDINGS'?2.2:1.1)/S;g.stroke()}});
+  const d=1.6/S;if(v.points.length<30000)v.points.forEach(p=>{if(p.x>x0-m&&p.x<x0+w+m&&p.y>y0-m&&p.y<y0+w+m&&shown(p.layer)){g.fillStyle=p.color;g.fillRect(p.x-d/2,p.y-d/2,d,d)}});
+  // edits made in Site Pack
+  g.strokeStyle=g.fillStyle='#d62f2f';g.lineWidth=2/S;marks.forEach(o=>{if(o.t==='text'){g.font=`600 ${o.h}px Arial`;g.fillText(o.text,o.pts[0][0],o.pts[0][1]);return}g.beginPath();o.pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));if(o.t==='cloud')g.closePath();g.stroke()});
+  const texts=v.texts.filter(x=>{if(x.h*S<3.5||!shown(x.layer))return false;const e=x.h*Math.max(4,String(x.t).length*.75);return x.x>x0-e&&x.x<x0+w+e&&x.y>y0-e&&x.y<y0+w+e});
+  g.setTransform(k,0,0,k,0,0);DWGV.renderText(g,{layers:v.layers,texts},{s:S,x:-x0*S,y:-y0*S},256,256)};
+ return new (L.GridLayer.extend({createTile(c,done){const t=document.createElement('canvas'),k=Math.min(2,Math.ceil(devicePixelRatio||1));t.width=t.height=256*k;setTimeout(()=>{if(src===v)paintTile(t,k,c);done(null,t)});return t}}))({minZoom:-14,maxZoom:12,noWrap:true,keepBuffer:1,bounds:[[-v.h,0],[0,v.w]]})}
+
+// Nearest corner of a shape, drawing line or building to the mouse
+function snapTo(ll,not){if(!snapOn||!fine.matches)return null;const c=map.latLngToContainerPoint(ll),own=draw&&draw.item;let best=null,bd=13;
+ const look=p=>{const d=map.latLngToContainerPoint(p).distanceTo(c);if(d<bd){bd=d;best=p}};
+ P.items.forEach(i=>{if(i!==not&&i.kind==='work')(i===own?i.pts.slice(0,1):i.pts).forEach(look)});houses.forEach(look);if(P.sheet&&P.sheet!==own)P.sheet.pts.forEach(look);
+ if(src){const q=DWGV.snap(src,ll.lng,-ll.lat,13/2**map.getZoom());if(q)look([-q[1],q[0]])}
+ return best&&[best[0],best[1]]}
+function follow(e){if(!ghost)return;ghost.clearLayers();if(!draw||draw.kind!=='shape'||!fine.matches)return;
+ const q=snapTo(e.latlng),p=q||[e.latlng.lat,e.latlng.lng],a=draw.item.pts[draw.item.pts.length-1];
+ if(q)L.circleMarker(q,{radius:7,color:'#d000a8',weight:3,fill:false,interactive:false}).addTo(ghost);
+ if(a&&shape(draw.item)!=='point')L.polyline([a,p],{color:'#1769aa',dashArray:'6 5',weight:2,interactive:false}).bindTooltip(len([a,p]).toFixed(2)+' m',{permanent:true,direction:'center',className:'plabel'}).addTo(ghost)}
+function findHouses(){houses=[];if(P.drawing||!fine.matches)return;const c=map.getCenter(),q=LEVELS.grid([c.lat,c.lng]),id=P.id;if(LEVELS.isGrid(q))LEVELS.buildings(q,120).then(l=>{if(P&&P.id===id)houses=l.flatMap(b=>b.map(LEVELS.ungrid))}).catch(()=>{})}
+// Corners of the chosen item can be dragged with a mouse
+function grips(i,s){const L0=s.getLayers();i.pts.forEach((p,n)=>L.marker(p,{draggable:true,icon:L.divIcon({className:'grip',iconSize:[14,14]})}).on('drag',e=>{const l=e.target.getLatLng();i.pts[n]=i.kind==='work'&&snapTo(l,i)||[l.lat,l.lng];
+  if(i.kind==='plant')L0.forEach(x=>x.setLatLng(i.pts[0]));else if(shape(i)==='point')L0[n].setLatLng(i.pts[n]);else L0[0].setLatLngs(i.pts)}).on('dragend',()=>{delete i.auto;save();render()}).addTo(group))}
+
+// Undo and redo. Heights the app works out for itself don't count as a change.
+const snapshot=()=>({key:JSON.stringify(P,(k,v)=>k==='tall'||k==='deck'?undefined:v),full:JSON.stringify(P)});
+function remember(){if(!P||draw)return;const s=snapshot();if(past.id!==P.id){past={id:P.id,now:s,undo:[],redo:[],t:0};return}if(s.key===past.now.key){past.now=s;return}
+ const typing=/INPUT/.test((document.activeElement||{}).tagName||'')&&Date.now()-past.t<1500;past.t=Date.now();if(!typing||!past.undo.length)past.undo.push(past.now);if(past.undo.length>60)past.undo.shift();past.redo=[];past.now=s;undoButtons()}
+const undoButtons=()=>{$('dUndo').disabled=!past.undo.length;$('dRedo').disabled=!past.redo.length};
+async function step(from,to){if(draw){if(draw.kind==='shape'&&from===past.undo&&draw.item.pts.length)$('undo').click();return}if(!P||past.id!==P.id||!from.length)return;const s=from.pop(),was=P.drawing;to.push(past.now);past.now=s;
+ Object.keys(P).forEach(k=>delete P[k]);Object.assign(P,JSON.parse(s.full));if(!P.items.some(i=>i.id===sel))sel=null;save();if(P.drawing!==was)await base();render();undoButtons()}
+const undo=()=>step(past.undo,past.redo),redo=()=>step(past.redo,past.undo);
+
+// Layers and exports
+function renderLayers(){const tick=(k,t)=>`<label class="lay"><input type="checkbox" data-h="${esc(k)}"${off.has(k)?'':' checked'}>${esc(t)}</label>`,topo=src&&src.layers.CONTOURS&&src.layers['SPOT-LEVELS'];
+ $('v-layers').innerHTML=tick('Base',P.drawing?'Drawing':'Satellite picture')+tick('Existing','Existing plants')+tick('Renovate','Plants to renovate')+tick('Remove','Plants to remove')+tick('Works','Works')+tick('Names','Plant names')+(P.sheet&&P.sheet.pts.length?tick('Boundary','Boundary'):'')+
+ (src?'<h3>Drawing layers</h3>'+Object.values(src.layers).filter(l=>l.on).map(l=>tick('L:'+l.name,l.name)).join(''):'')+
+ `<h3>Save this plan</h3><div class="row"><button class="btn f" type="button" data-x="pdf">PDF drawing</button><button class="btn f" type="button" data-x="dxf">DXF</button></div><p class="note">Saves the ${design?'design':'survey'} plan, as shown on the map.</p>`}
+const baseOn=()=>{if(tiles)tiles.setOpacity(off.has('Base')?0:1)};
+$('v-layers').onchange=e=>{const k=e.target.dataset.h;if(!k)return;e.target.checked?off.delete(k):off.add(k);LS.set('sv_off',[...off]);if(k==='Base')baseOn();else if(k.startsWith('L:'))tiles.redraw();else paint()};
+$('v-layers').onclick=e=>{if(e.target.dataset.x)savePlan(e.target.dataset.x)};
+const layerOf=i=>i.kind==='plant'?ACTION[i.action]:'Works';
+async function savePlan(kind){const works=liveShapes(true).filter(s=>s.p||s.t);if(!works.length&&!src)return toast(ppm===null&&P.drawing?'This drawing has no scale yet. Set it in Site Pack.':'Nothing is drawn yet');
+ try{let d,note='Check all sizes on site before ordering or building.',credit='';
+  if(P.sheet&&P.sheet.pts.length>2&&ctx&&ctx.topoSheets){d=await compute(false);note=credit=undefined}
+  else{const pts=works.flatMap(s=>s.p||[s.at]),v=src,shapes=[];let b=pts.length?[0,1].map(k=>Math.min(...pts.map(p=>p[k]))-8).concat([0,1].map(k=>Math.max(...pts.map(p=>p[k]))+8)):null;if(v&&kind==='dxf')b=null;else if(b)b=TOPO.page(b);
+   if(v){const m=v.unitM,at=(x,y)=>real(v,x,y);if(!b){const [x,y]=at(0,v.h),[X,Y]=at(v.w,0);b=[x,y,X,Y]}const inB=p=>p[0]>=b[0]&&p[0]<=b[2]&&p[1]>=b[1]&&p[1]<=b[3],ok=n=>v.layers[n]&&v.layers[n].on&&!off.has('L:'+n)&&!off.has('Base');
+    v.data.groups.forEach(g=>{if(ok(g.layer))g.lines.forEach(l=>{const q=[];for(let i=0;i<l.length;i+=2)q.push(at(l[i],l[i+1]));const z=[0,1].map(k=>Math.min(...q.map(p=>p[k]))).concat([0,1].map(k=>Math.max(...q.map(p=>p[k]))));if(z[0]<b[2]&&z[2]>b[0]&&z[1]<b[3]&&z[3]>b[1])shapes.push({l:'DRAWING',p:q})})});
+    v.texts.forEach(t=>{const p=at(t.x,t.y);if(ok(t.layer)&&inB(p)&&!t.r)shapes.push({l:'DRAWING',t:String(t.t).split('\n')[0],at:p,h:t.h*m})})}
+   else if(!P.drawing&&LEVELS.isGrid(pts[0])){const c=[(b[0]+b[2])/2,(b[1]+b[3])/2];(await LEVELS.buildings(c,Math.max(b[2]-b[0],b[3]-b[1]))).forEach(q=>{if(q.some(p=>p[0]>b[0]&&p[0]<b[2]&&p[1]>b[1]&&p[1]<b[3]))shapes.push({l:'BUILDINGS',p:q,c:true,w:true})});if(shapes.length)credit='Contains OS data © Crown copyright and database right.'}
+   else if(P.drawing)note+=' The PDF or photo underneath isn’t included.';
+   d={shapes,box:b}}
+  const name=(P.name.replace(/[^\w\- ]+/g,'')||'Site')+(design?' design plan.':' survey plan.')+kind,shapes=[...d.shapes,...works];
+  await give(kind==='dxf'?new Blob([TOPO.toDXF(shapes)],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,kind:design?'Design plan':'Survey plan',lines:[client(),P.postcode].filter(Boolean),datum:note===undefined?datum():'',note,credit,extra:unsure()}),name)}
+ catch(x){toast('Not saved: '+x.message)}}
+async function give(b,name){const f=new File([b],name,{type:b.type});if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]}))try{return await navigator.share({files:[f],title:name})}catch(x){if(x.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+
+// Buttons on the drawing, and keys
+function fit(){const p=P.items.flatMap(i=>i.pts).concat(P.sheet?P.sheet.pts:[]);if(p.length)map.fitBounds(L.latLngBounds(p),{maxZoom:P.drawing?undefined:20,padding:[40,40]});else if(src)map.fitBounds([[-src.h,0],[0,src.w]])}
+function setSnap(v){snapOn=v;LS.set('sv_snap',v);$('dSnap').setAttribute('aria-pressed',v);if(ghost)ghost.clearLayers()}
+const panels=()=>{$('work').classList.toggle('full');map.invalidateSize()};
+const newShape=s=>{tab('items');sel='new';renderItems();$('v-items').querySelector(`[data-shape=${s}]`).click()};
+const KEYS={p:['Plant',()=>$('addPlant').click()],a:['Draw area',()=>newShape('area')],l:['Draw line',()=>newShape('line')],o:['Place points',()=>newShape('point')],d:['Survey or design plan',()=>plan(!design)],s:['Snapping on or off',()=>{setSnap(!snapOn);toast('Snapping '+(snapOn?'on':'off'))}],f:['Fit to screen',()=>fit()],h:['Hide or show the panels',()=>panels()]};
+$('dt').onclick=e=>{const b=e.target.closest('button');if(!b)return;({dUndo:undo,dRedo:redo,dFit:fit,dFull:panels,dSnap:()=>setSnap(!snapOn),dKeys:()=>{$('keys').hidden=!$('keys').hidden}})[b.id]()};
+$('keys').innerHTML='<b>Keys</b>'+Object.entries(KEYS).map(([k,v])=>`<span><kbd>${k.toUpperCase()}</kbd>${v[0]}</span>`).join('')+'<span><kbd>Enter</kbd>Finish</span><span><kbd>Esc</kbd>Cancel</span><span><kbd>Delete</kbd>Delete the chosen item</span><span><kbd>Ctrl Z</kbd>Undo</span><span><kbd>Ctrl Y</kbd>Redo</span><span>Scroll to zoom. Drag an item’s corners to change it.</span>';
+$('keys').onclick=()=>{$('keys').hidden=true};
+addEventListener('keydown',e=>{if(!P||$('work').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='checkbox')return;const k=e.key.toLowerCase();let go;
+ if(e.ctrlKey||e.metaKey)go=k==='z'?(e.shiftKey?redo:undo):k==='y'?redo:null;
+ else if(e.altKey)return;
+ else if(k==='escape')go=()=>{$('keys').hidden=true;if(draw)$('cancel').click();else if(sel){sel=null;render()}};
+ else if(k==='enter'&&draw&&draw.kind==='shape'&&!(e.target.tagName==='BUTTON'))go=()=>$('finish').click();
+ else if(k==='backspace'&&draw&&draw.kind==='shape')go=()=>{if(draw.item.pts.length)$('undo').click()};
+ else if(k==='delete'&&!draw&&P.items.some(i=>i.id===sel))go=()=>{P.items=P.items.filter(i=>i.id!==sel);sel=null;save();render()};
+ else if(KEYS[k]&&!e.repeat)go=KEYS[k][1];
+ if(go){e.preventDefault();go()}});
+const deskTab=()=>{const on=document.querySelector('#tabs .on');if(desk.matches&&on&&/quote|sched|layers/.test(on.dataset.tab))tab('items');if(map&&P)map.invalidateSize()};desk.addEventListener('change',deskTab);
+
+// Chrome offers "Install app" itself; this is the same thing as a button
+let installer=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e;$('install').hidden=false});addEventListener('appinstalled',()=>{$('install').hidden=true});
+$('install').onclick=async()=>{if(!installer)return;installer.prompt();await installer.userChoice;installer=null;$('install').hidden=true};
+
 // ---------- panels. Typing only updates the totals; menus redraw the panel.
 function tab(n){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n))}
 $('tabs').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab)};
 const opt=(v,t,c)=>`<option value="${esc(v)}"${String(v)===String(c??'')?' selected':''}>${esc(t)}</option>`;
 const N='type="number" step="any" min="0" inputmode="decimal"',field=(k,l,v,x='')=>`<div class="f"><label>${l}<input data-k="${k}" value="${esc(v)}" ${x}></label></div>`;
 const pick=(k,l,o)=>`<div class="f"><label>${l}<select data-k="${k}">${o}</select></label></div>`;
-function render(){if(!P)return;near().catch(()=>{});heights();renderSite();renderLevels();if(!ctx){$('v-quote').innerHTML=$('v-items').innerHTML=$('v-sched').innerHTML='<p class="note">Sign in once with signal to load your prices.</p>';paint();return}renderItems();renderQuote();paint()}
+function render(){if(!P)return;renderLayers();near().catch(()=>{});heights();renderSite();renderLevels();if(!ctx){$('v-quote').innerHTML=$('v-items').innerHTML=$('v-sched').innerHTML='<p class="note">Sign in once with signal to load your prices.</p>';paint();return}renderItems();renderQuote();paint()}
 function renderSite(){$('title').textContent=P.name;const latest=sheets.map(s=>[s,s.revs[s.revs.length-1]]);
  $('v-site').innerHTML=field('name','Survey name',P.name)+pick('client','Client',opt('','Choose a client…',P.client)+customers.map(c=>opt(c.id,c.name,P.client)).join(''))+
  pick('type','Project type',opt('residential','Residential (prices include VAT)',P.type)+opt('business','Business (VAT added at the end)',P.type))+
@@ -434,25 +526,37 @@ async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toa
 // ---------- quote and schedule of works
 const byStage=(lines,row)=>STAGES.map((s,n)=>{const l=lines.filter(x=>x.stage===n);return l.length?row(s,l):''}).join('');
 const schedule=L=>byStage(L.filter(l=>!l.raw),(s,l)=>`<h3>${s}</h3>`+l.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.qty)} ${esc(x.unit)}<br><span class="note">${esc(x.spec)}${x.tall?` About ${x.tall} m tall (approximate).`:''}</span></p>`).join(''));
-function renderQuote(){if(!ctx||!P)return;const q=build(),L=all();
+let check=null; // which earlier quote the design is being compared with
+const diff=n=>(n>0?'+':n<0?'−':'')+gbp(Math.abs(n));
+function compareCard(q){const r=issued[check],d=r.data,L=CALC.compare(d.lines,q.lines),z=((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',gone=id=>{const i=id&&P.items.find(x=>x.id===id);return i&&i.kind==='plant'&&i.action==='existing'?'Now being kept':'No longer in the design'};
+ return`<div class="card"><h3 style="margin-top:0">What changed</h3><label>Compared with<select id="checkWith">${issued.map((x,n)=>opt(n,`${new Date(x.issued_at).toLocaleDateString('en-GB')}, ${gbp(x.data.total)}`,check)).join('')}</select></label>`+
+ (d.type!==P.type?'<p class="need">The project type changed, so VAT is shown differently.</p>':'')+(d.zone!=null&&d.zone!==z?`<p class="need">Zone changed from ${esc(d.zone||'none')} to ${esc(z||'none')}.</p>`:'')+
+ (L.map(l=>`<div class="item"><span>${esc(l.name)}<br><span class="note">${esc(l.why==='gone'?gone(l.id):l.why)}</span></span><b>${diff(l.diff)}</b></div>`).join('')||'<p>Nothing has changed.</p>')+
+ `<p class="note r">Was ${gbp(d.total)}, now ${gbp(q.total)}</p><p class="total">${diff(CALC.p2(q.total-d.total))}</p><button class="btn pri wide" id="issue" type="button">Issue final quote</button><button class="btn wide" id="noCheck" type="button">Not yet</button></div>`}
+function renderQuote(){if(!ctx||!P)return;const q=build(),L=all();$('v-quote').hidden=!see();
  document.querySelector('[data-tab=quote]').hidden=!see();
- $('v-quote').innerHTML=!see()?'':byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
+ $('v-quote').innerHTML=!see()?'':(check!=null&&issued[check]?compareCard(q):'')+byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
  (q.vat?`<p class="note r">Total ex VAT ${gbp(q.subtotal)} · VAT ${gbp(q.vat)}</p>`:'')+`<p class="total">${gbp(q.total)}</p><p class="note r">${q.includesVat||q.vat?'Including VAT':'No VAT'}</p>`+
  (q.missing?`<p class="need">${q.missing} item(s) still need a size or price.</p>`:'')+(unsure()?`<p class="need">${unsure()}</p>`:'')+`<p class="note">${esc(CALC.footer(ctx))}</p>`+
- (owner?'<button class="btn pri" id="issue" type="button">Issue quote</button><p class="note">Saves this quote with today’s prices, so later changes never alter it. It isn’t emailed.</p>':'')+
- issued.map((r,n)=>`<button class="item" type="button" data-q="${n}"><span>Issued ${new Date(r.issued_at).toLocaleDateString('en-GB')}</span><b>${gbp(r.data.total)} · Print</b></button>`).join('');
+ (check!=null&&issued[check]||!owner?'':issued.length?'<button class="btn pri" id="check" type="button">Final quote: see what changed</button><p class="note">Compares this design with an earlier quote before you issue it.</p>':'<button class="btn pri" id="issue" type="button">Issue quote</button><p class="note">Saves this quote with today’s prices, so later changes never alter it. It isn’t emailed.</p>')+
+ issued.map((r,n)=>`<div class="item"><span>${r.data.final?'Final quote':'Quote'}, ${new Date(r.issued_at).toLocaleDateString('en-GB')}<br><b>${gbp(r.data.total)}</b></span><span><button class="btn" type="button" data-q="${n}">Print</button> <button class="btn" type="button" data-pdf="${n}">PDF</button></span></div>`).join('');
  $('v-sched').innerHTML=`<div class="card"><b>Skips to order: ${q.skips.count}</b><br><span class="note">${q.skips.loose} m³ loose, ${esc(P.ground)} ground. ${L.some(l=>l.dug&&!l.covered)?'Some of these rates don’t include disposal, so check the skip cost.':see()?'Not added to the price: disposal is already in the rates.':''}</span></div>`+schedule(L)+'<button class="btn" id="printS" type="button">Print schedule</button>'}
 const client=()=>(customers.find(c=>c.id===P.client)||{}).name||'';
 const print=h=>{$('doc').innerHTML=h;window.print()};
 $('v-sched').onclick=e=>{if(e.target.id==='printS')print(`<h2>Schedule of works</h2><p>${esc(P.name)}<br>${esc(client())}</p><p><b>Skips to order: ${build().skips.count}</b></p>${schedule(all())}`)};
-function printQuote(r){const d=r.data;print(`<h2>Quote</h2><p>${esc(d.name)}<br>${esc(d.client)}<br>${new Date(r.issued_at).toLocaleDateString('en-GB')}</p><table>${byStage(d.lines,(s,l)=>`<tr><th colspan="3">${s}</th></tr>`+l.map(x=>`<tr><td><b>${esc(x.name)}</b><br>${esc(x.spec)}</td><td class="n">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':'<br>@ '+gbp(x.rate)}</td><td class="n">${gbp(x.shown)}</td></tr>`).join(''))}</table>${d.vat?`<p class="n">Total ex VAT ${gbp(d.subtotal)}<br>VAT ${gbp(d.vat)}</p>`:''}<h2 class="n">Total ${gbp(d.total)}${d.includesVat?' including VAT':''}</h2>${d.levels?`<p><b>${esc(d.levels)}</b></p>`:''}<p>${esc(d.footer)}</p>`)}
-$('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return printQuote(issued[b.dataset.q]);
+function printQuote(r){const d=r.data;print(`<h2>${d.final?'Final quote':'Quote'}</h2><p>${esc(d.name)}<br>${esc(d.client)}<br>${new Date(r.issued_at).toLocaleDateString('en-GB')}</p><table>${byStage(d.lines,(s,l)=>`<tr><th colspan="3">${s}</th></tr>`+l.map(x=>`<tr><td><b>${esc(x.name)}</b><br>${esc(x.spec)}</td><td class="n">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':'<br>@ '+gbp(x.rate)}</td><td class="n">${gbp(x.shown)}</td></tr>`).join(''))}</table>${d.vat?`<p class="n">Total ex VAT ${gbp(d.subtotal)}<br>VAT ${gbp(d.vat)}</p>`:''}<h2 class="n">Total ${gbp(d.total)}${d.includesVat?' including VAT':''}</h2>${d.levels?`<p><b>${esc(d.levels)}</b></p>`:''}<p>${esc(d.footer)}</p>`)}
+$('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return printQuote(issued[b.dataset.q]);const pdf=e.target.dataset.pdf;
+ if(pdf){const r=issued[pdf];return give(await TOPO.quotePDF(r.data,new Date(r.issued_at).toLocaleDateString('en-GB'),STAGES),`${(r.data.name.replace(/[^\w\- ]+/g,'')||'Site')} quote.pdf`).catch(x=>toast('Not saved: '+x.message))}
+ if(e.target.id==='noCheck'){check=null;return renderQuote()}
+ if(e.target.id==='check'){e.target.disabled=true;try{if(navigator.onLine){ctx=need(await sb.rpc('pricing_context'));await getPrices()}}catch(x){toast('Using the prices already on this device')}check=0;renderQuote();$('v-quote').scrollTop=0;return}
  if(e.target.id!=='issue')return;e.target.disabled=true;const id=P.id;
  try{if(!navigator.onLine)throw new Error('you need signal');ctx=need(await sb.rpc('pricing_context'));await getPrices();const q=build();
   if(q.missing)throw new Error('some items still need a size or price');if(!q.lines.length)throw new Error('nothing is priced yet');
-  need(await sb.from('issued_quotes').insert({project_id:id,data:{...q,name:P.name,client:client(),type:P.type,footer:CALC.footer(ctx),levels:unsure()}}));
+  need(await sb.from('issued_quotes').insert({project_id:id,data:{...q,name:P.name,client:client(),type:P.type,footer:CALC.footer(ctx),levels:unsure(),zone:((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',final:issued.length>0}}));check=null;
   issued=need(await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false}));toast('Quote issued')}
  catch(x){toast('Not issued: '+x.message)}renderQuote()};
+
+$('v-quote').onchange=e=>{if(e.target.id==='checkWith'){check=+e.target.value;renderQuote()}};
 
 // ---------- start
 home();

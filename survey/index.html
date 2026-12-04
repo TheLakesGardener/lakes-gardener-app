@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="../hub/manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-192.png">
 <title>Site Survey – The Lakes Gardener</title>
 <meta name="theme-color" content="#2e5e3e">
 <link rel="icon" href="../icon-192.png">
@@ -21,7 +22,7 @@ header a{color:#fff;text-decoration:none;font-size:20px;font-weight:700}header h
 .bar{position:absolute;z-index:600;left:10px;right:10px;bottom:24px;display:flex;gap:6px;align-items:center;background:var(--ink);color:#fff;border-radius:14px;padding:8px 8px 8px 14px;box-shadow:0 2px 12px #0006}.bar b{flex:1;line-height:1.2}.bar .btn{padding:8px 11px}
 .hint{position:absolute;z-index:500;top:68px;left:56px;right:10px;background:#1b241ecc;color:#fff;font-size:13px;line-height:1.3;padding:5px 10px;border-radius:12px;pointer-events:none}.hint:empty{display:none}
 .panel{background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.tabs{display:flex;border-bottom:1px solid var(--line)}.tabs button{flex:1;border:0;background:none;padding:12px 4px;font:600 14px system-ui;color:var(--muted);border-bottom:3px solid transparent;min-height:44px;cursor:pointer}
+.tabs{display:flex;border-bottom:1px solid var(--line)}.tabs button{flex:1 1 auto;border:0;background:none;padding:12px 2px;font:600 14px system-ui;color:var(--muted);border-bottom:3px solid transparent;min-height:44px;cursor:pointer}
 .tabs button.on{color:var(--green);border-color:var(--green)}
 .view{display:none;overflow:auto;padding:14px;flex:1}.view.on{display:block}
 label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
@@ -42,22 +43,32 @@ h3{font-size:16px;margin:16px 0 2px}.total{font-size:24px;font-weight:700;color:
 .wide{width:100%;min-height:52px;margin-top:10px;font-size:16px}a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}.btn:disabled{opacity:.45}#v-levels .item{padding:14px 0}#v-levels .card{margin-top:10px}.stepper{display:flex;align-items:center;gap:10px}.stepper .btn{flex:1;min-height:60px;font-size:28px}.stepper b{font-size:32px;min-width:56px;text-align:center}
 #align,#amap{position:absolute;inset:0;background:#fff}#align{z-index:550}button.f{flex:1 1 120px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;z-index:9999;display:none;max-width:90vw}
+.dt{position:absolute;z-index:500;top:68px;right:10px;display:none;flex-direction:column;gap:6px}.dt button{border:0;border-radius:10px;background:#fff;color:var(--green);font:600 14px system-ui;min-width:52px;min-height:38px;padding:4px 8px;box-shadow:0 2px 8px #0004;cursor:pointer}.dt button:disabled{color:#9aa69d}.dt [aria-pressed=true]{background:var(--green);color:#fff}
+#keys{position:absolute;z-index:650;top:68px;right:80px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;font-size:14px;max-width:250px}#keys span{display:block;margin-top:5px}#keys kbd{display:inline-block;min-width:26px;margin-right:8px;font:600 12px system-ui;background:#ffffff2b;border-radius:5px;padding:1px 6px;text-align:center}
+.grip{background:#fff;border:3px solid #d000a8;border-radius:50%;cursor:move}.lay{overflow-wrap:anywhere;display:flex;align-items:center;gap:10px;margin:0;min-height:36px;color:var(--ink);font-size:15px;cursor:pointer}.lay input{width:18px;height:18px;margin:0;flex:none}
 #doc{display:none}
-@media(max-width:860px){#work{grid-template-columns:minmax(0,1fr);grid-template-rows:45vh minmax(0,1fr)}.panel{border-left:0;border-top:1px solid var(--line)}#work{position:relative}#work.typing .panel{position:absolute;inset:0;z-index:700}}
+@media(min-width:768px){#work{position:relative;grid-template-columns:minmax(0,1fr) minmax(330px,36%)}.dt{display:flex}.hint{right:76px}#work.full{grid-template-columns:minmax(0,1fr)}#work.full .panel{display:none}}
+@media(min-width:1200px){#work{grid-template-columns:330px minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr) minmax(0,36%)}.mapwrap{grid-area:1/2/4/3}.panel{display:contents}.tabs{grid-area:1/1;background:#fff}.view{grid-column:1;grid-row:2;background:#fff;min-height:0}
+#v-layers,#v-quote,#v-sched{display:block}#v-layers{grid-row:3;border-top:2px solid var(--soft)}#v-quote{grid-area:1/3/3/4}#v-sched{grid-area:3/3;border-top:2px solid var(--soft)}#v-quote[hidden]+#v-sched{grid-area:1/3/4/4}
+#v-layers:before,#v-quote:before,#v-sched:before{content:"Layers";display:block;font-weight:700;color:var(--green);margin-bottom:6px}#v-quote:before{content:"Costing"}#v-sched:before{content:"Schedule of works"}[data-tab=quote],[data-tab=sched],[data-tab=layers]{display:none}
+#work.full{grid-template-columns:minmax(0,1fr)}#work.full .mapwrap{grid-area:1/1/4/2}}
+@media(max-width:767px){[data-tab=layers]{display:none}}
+@media(max-width:767px){#work{grid-template-columns:minmax(0,1fr);grid-template-rows:45vh minmax(0,1fr)}.panel{border-left:0;border-top:1px solid var(--line)}#work{position:relative}#work.typing .panel{position:absolute;inset:0;z-index:700}}
 @media print{body{background:#fff;display:block}header,#home,#work,.toast{display:none!important}#doc{display:block;font-size:11pt}#doc table{width:100%;border-collapse:collapse}#doc td,#doc th{border-bottom:1px solid #ccc;padding:5px 4px;text-align:left;vertical-align:top}#doc .n{text-align:right;white-space:nowrap}#doc h2{color:var(--green)}}
 </style>
 </head>
 <body>
 <header><a href="../hub/index.html" title="All tools">☰</a><h1 id="title">Site Survey</h1><button class="btn" id="back" type="button" hidden>All surveys</button></header>
 <div id="home"><div class="card" id="signin" hidden><p>Sign in to load prices and share surveys with your team.</p><button class="btn pri" id="goMain" type="button">Open the main app to sign in</button></div>
- <button class="btn pri" id="newBtn" type="button">+ New survey</button><div id="projects" style="margin-top:12px"></div></div>
+ <button class="btn pri" id="newBtn" type="button">+ New survey</button><button class="btn" id="install" type="button" hidden>Install the app on this device</button><div id="projects" style="margin-top:12px"></div></div>
 <div id="work" hidden>
  <div class="mapwrap"><div id="map"></div><div class="hint" id="hint"></div><div id="align" hidden><div id="amap"></div></div>
   <div class="views" id="views" role="group" aria-label="Plan shown"><button type="button" data-view="survey" aria-pressed="true">Survey plan</button><button type="button" data-view="design" aria-pressed="false">Design plan</button></div>
   <div class="bar" id="bar" role="status" hidden><b id="barMsg"></b><button class="btn" id="undo" type="button">Undo</button><button class="btn pri" id="finish" type="button">Finish</button><button class="btn warn" id="cancel" type="button">Cancel</button></div>
+  <div class="dt" id="dt"><button id="dUndo" type="button" title="Undo (Ctrl Z)" aria-label="Undo">↶</button><button id="dRedo" type="button" title="Redo (Ctrl Y)" aria-label="Redo">↷</button><button id="dSnap" type="button" title="Snap to corners (S)" aria-pressed="true">Snap</button><button id="dFit" type="button" title="Fit to screen (F)">Fit</button><button id="dFull" type="button" title="Hide or show the panels (H)">Panels</button><button id="dKeys" type="button" title="Keys">Keys</button></div><div id="keys" hidden></div>
   <div class="tools" id="tools"><button class="btn pri" id="addPlant" type="button">+ Plant</button><button class="btn pri" id="addWork" type="button">+ Work</button><button class="btn" id="lvBtn" type="button" aria-pressed="false">Levels</button></div></div>
- <div class="panel"><div class="tabs" id="tabs"><button data-tab="site">Site</button><button data-tab="items">Items</button><button data-tab="levels">Levels</button><button data-tab="quote">Quote</button><button data-tab="sched">Schedule</button></div>
-  <section class="view" id="v-site"></section><section class="view" id="v-items"></section><section class="view" id="v-levels"></section><section class="view" id="v-quote"></section><section class="view" id="v-sched"></section></div>
+ <div class="panel"><div class="tabs" id="tabs"><button data-tab="site">Site</button><button data-tab="items">Items</button><button data-tab="levels">Levels</button><button data-tab="layers">Layers</button><button data-tab="quote">Quote</button><button data-tab="sched">Schedule</button></div>
+  <section class="view" id="v-site"></section><section class="view" id="v-items"></section><section class="view" id="v-levels"></section><section class="view" id="v-layers"></section><section class="view" id="v-quote"></section><section class="view" id="v-sched"></section></div>
 </div>
 <div id="doc"></div><div class="toast" id="toast" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

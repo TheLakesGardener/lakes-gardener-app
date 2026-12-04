@@ -57,6 +57,23 @@
     return { lines: shown, subtotal: sum, vat, total: p2(sum + vat), includesVat: inc && rate > 0 };
   }
 
+  // What changed between an earlier quote and this one, with the reason. why = 'gone' when a line has been taken out.
+  function compare(before, after) {
+    const list = lines => { const n = {}; return new Map(lines.map(l => { const k = l.id || l.name; n[k] = (n[k] || 0) + 1; return [k + '#' + n[k], l] })) };
+    const a = list(before), b = list(after), out = [], gbp = n => '£' + num(n).toFixed(2);
+    new Set([...b.keys(), ...a.keys()]).forEach(k => {
+      const x = a.get(k), y = b.get(k), diff = p2((y ? y.shown : 0) - (x ? x.shown : 0)), why = [];
+      if (!x) why.push('Added'); else if (!y) why.push('gone'); else {
+        if (x.name !== y.name) why.push('Was ' + x.name);
+        if (x.qty !== y.qty || x.unit !== y.unit) why.push(`${x.qty} ${x.unit} is now ${y.qty} ${y.unit}`);
+        if (x.name === y.name && x.rate != null && y.rate != null && x.rate !== y.rate) why.push(`Rate ${gbp(x.rate)} is now ${gbp(y.rate)} (April increase, markup, zone or VAT)`);
+        if (!why.length && diff) why.push('Price changed');
+      }
+      if (why.length) out.push({ id: (y || x).id, name: (y || x).name, diff, why: why.join('. ') });
+    });
+    return out;
+  }
+
   // Work types for the survey, and which rate card categories go in each. Custom items name their type directly.
   const WORK = {
     'Hard surfaces': ['Paving', 'Driveways', 'Bases', 'Decking', 'Steps'],
@@ -82,5 +99,5 @@
       for (let i = 0, j = b.length - 1; i < b.length; j = i++) if ((b[i][0] > point[0]) !== (b[j][0] > point[0]) && point[1] < (b[j][1] - b[i][1]) * (point[0] - b[i][0]) / (b[j][0] - b[i][0]) + b[i][1]) hit = !hit;
       return hit }) || null;
   }
-  root.CALC = { p2, quantity, bags, bagsToM3, digs, skips, steps, plant, BANDS, quote, footer, zoneAt, WORK, workType };
+  root.CALC = { p2, quantity, bags, bagsToM3, digs, skips, steps, plant, BANDS, quote, compare, footer, zoneAt, WORK, workType };
 })(typeof window === 'undefined' ? globalThis : window);

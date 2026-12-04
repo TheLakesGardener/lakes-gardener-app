@@ -71,6 +71,7 @@ window.LEVELS = (() => {
     for (const [e, n] of points) { for (const i of [-margin, margin]) for (const j of [-margin, margin]) want.add([Math.floor((e + i) / 500) * 500, Math.floor((n + j) / 500) * 500].join()); tiles.add([e, n].map(v => Math.floor(v / 5000) * 5000).join()) }
     const done = await Promise.allSettled([...want].map(w => square(...w.split(',').map(Number))));
     const ok = done.every(d => d.status === 'fulfilled');
+    const now = new Set([...want].map(w => w.replace(',', '_'))); for (const k of squares.keys()) { if (squares.size <= 40) break; if (!now.has(k)) squares.delete(k) } // the rest stay saved on the device
     if (ok) tiles.forEach(t => fill(t.split(',').map(Number)));
     return ok;
   }

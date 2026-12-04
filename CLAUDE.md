@@ -79,6 +79,9 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
 * The EA allows only about 20 height requests a minute. The 15 km around Windermere (42 tiles) is preloaded by the `lidar-preload` job, which removes itself when finished.
 * Topo sheet (Dec 2026): `survey/topo.js` builds an indicative survey drawing from LiDAR and OS open data (`survey/roads/`, `survey/buildings/`). It is saved into Site Pack's own storage as `topo-sheet.dxf`, so Site Pack's code is unchanged. Its edges must match what `dwgview.js` works out, or positions shift on other devices.
 * Topo sheets are a premium feature: table `company_plan` (`topo_sheets`), one-site price on the pricing page. No payments yet.
+* Desktop mode (Dec 2026) is the same survey page, not a second app. Under 768px = phone field mode, 768px and over = design tools, 1200px and over = layers, items, costing and schedule all visible. Never make a separate desktop version.
+* A second quote on a survey is the final quote: `CALC.compare()` shows what changed since the last issued one before it can be issued. Drawings are drawn in pieces (`drawingLayer`), only what's on screen.
+* Testing with real client drawings: never leave copies in this repo, it's public.
 * Always keep the "Indicative desktop survey…" wording and the EA and OS credits on every sheet.
 * The tools page links to the survey and pricing pages (Dec 2026). Not done yet: Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
 
