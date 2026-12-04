@@ -20,6 +20,8 @@ window.LEVELS = (() => {
     const i = E / 1e5 - 3.5, j = N / 1e5 - 3.5, q = [1, i, j, i * i, i * j, j * j, i ** 3, i * i * j, i * j * j, j ** 3], fix = C => q.reduce((v, m, w) => v + m * C[w], 0);
     return [E + fix(CE), N + fix(CN)];
   }
+  // Grid to latitude/longitude, from anywhere in England
+  const ungrid = q => { let p = [54.5, -3]; for (let i = 0; i < 8; i++) p = backFrom(p)(q); return p };
   // Grid back to latitude/longitude, close to a known latitude and longitude (accurate over a few hundred metres)
   function backFrom(at) {
     const [e, n] = grid(at), d = 1e-4, [e1, n1] = grid([at[0] + d, at[1]]), [e2, n2] = grid([at[0], at[1] + d]);
@@ -82,6 +84,8 @@ window.LEVELS = (() => {
   }
   const real = v => Number.isFinite(v) ? v : null;
   const ground = ([e, n]) => real(at(e, n));
+  // Tallest thing in the 2 m square at a point, above the ground
+  const top = ([e, n]) => { const c = cell(e, n); return c ? c[0].top[(c[2] >> 1) * 250 + (c[1] >> 1)] * .2 : null };
   // Tallest thing within r metres, above the ground
   function above([e, n], r) {
     let top = null;
@@ -89,7 +93,7 @@ window.LEVELS = (() => {
     return top;
   }
   // Contour lines for an area, counted from `zero`. z([e, n]) gives the height. { every, lines: [[[e, n], [e, n]], …], bold: […] }
-  function contours([e0, n0], [e1, n1], z, zero = 0, cells = 140) {
+  function contours([e0, n0], [e1, n1], z, zero = 0, cells = 140, gap = 0) {
     const step = Math.max(.5, Math.max(e1 - e0, n1 - n0) / cells), w = Math.ceil((e1 - e0) / step) + 1, h = Math.ceil((n1 - n0) / step) + 1, W = w + 2;
     const raw = new Float64Array(W * (h + 2)), v = new Float64Array(w * h); let lo = 1e9, hi = -1e9;
     for (let j = 0, i = 0; j < h + 2; j++) for (let k = 0; k < W; k++, i++) raw[i] = (z([e0 + (k - 1) * step, n0 + (j - 1) * step]) ?? NaN) - zero;
@@ -97,17 +101,18 @@ window.LEVELS = (() => {
       let t = 0; for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) t += raw[(j + a) * W + k + b];
       v[i] = t / 9; if (v[i] < lo) lo = v[i]; if (v[i] > hi) hi = v[i];
     }
-    const every = [.1, .25, .5, 1, 2, 5, 10, 25, 50].find(s => (hi - lo) / s <= 14) || 100, lines = [], bold = [];
+    const every = gap || [.1, .25, .5, 1, 2, 5, 10, 25, 50].find(s => (hi - lo) / s <= 14) || 100, by = {};
     for (let j = 0; j < h - 1; j++) for (let k = 0; k < w - 1; k++) {
       const q = [[k, j], [k + 1, j], [k + 1, j + 1], [k, j + 1]], c4 = q.map(([a, b]) => v[b * w + a]);
       if (c4.some(Number.isNaN)) continue;
       for (let m = Math.ceil(Math.min(...c4) / every); m * every <= Math.max(...c4); m++) {
         const c = m * every, cut = [];
         for (let i = 0; i < 4; i++) { const a = c4[i], b = c4[(i + 1) % 4]; if (a < c === b < c) continue; const t = (c - a) / (b - a), A = q[i], B = q[(i + 1) % 4]; cut.push([e0 + (A[0] + (B[0] - A[0]) * t) * step, n0 + (A[1] + (B[1] - A[1]) * t) * step]) }
-        for (let i = 0; i + 1 < cut.length; i += 2) (m % 5 ? lines : bold).push([cut[i], cut[i + 1]]);
+        for (let i = 0; i + 1 < cut.length; i += 2) (by[m] ||= []).push([cut[i], cut[i + 1]]);
       }
     }
-    return { every, lines, bold };
+    const some = fn => Object.keys(by).filter(fn).flatMap(m => by[m]);
+    return { every, by, lines: some(m => m % 5), bold: some(m => !(m % 5)) };
   }
 
   // ---------- spot levels from a topographic survey: [[e, n, height], …]
@@ -127,24 +132,26 @@ window.LEVELS = (() => {
       const s = String(t.t).trim(), p = [(t.x + vec.minX) * vec.unitM, (vec.maxY - t.y) * vec.unitM], f = /\b(?:FFL|FFL?\.?|THL?|threshold|floor level)\b\D{0,6}(\d{1,4}\.\d{1,3})/i.exec(s);
       if (f) floor.push(+f[1]); else if (/^\+?\d{1,4}\.\d{1,3}\s*m?$/.test(s)) (by[t.layer] ||= []).push([...p, parseFloat(s)]);
     }
-    const names = Object.keys(by), named = names.filter(k => /lev|spot|elev|height|topo/i.test(k) && by[k].length > 4), most = names.sort((a, b) => by[b].length - by[a].length)[0];
+    const names = Object.keys(by), named = names.filter(k => /lev|spot|elev|height|topo/i.test(k) && !/eave|ridge|roof|wall|cover|manhole|floor|contour|invert/i.test(k) && by[k].length > 4), most = names.sort((a, b) => by[b].length - by[a].length)[0];
     let spots = (named.length ? named : most ? [most] : []).flatMap(k => by[k]);
     const mid = spots.map(s => s[2]).sort((a, b) => a - b)[spots.length >> 1]; spots = spots.filter(s => Math.abs(s[2] - mid) < 40);
     return { spots: spots.length > 4 ? spots : [], floor: floor[0] ?? null };
   }
   const isGrid = p => !!p && p[0] > 80000 && p[0] < 656000 && p[1] > 4000 && p[1] < 665000;
 
-  // ---------- building outlines (OS OpenMap Local), kept in small files for the Lakes
-  const built = new Map();
-  async function buildings([e, n]) {
-    const all = [];
-    for (const i of [-100, 100]) for (const j of [-100, 100]) {
-      const E = Math.floor((e + i) / 5000) * 5000, N = Math.floor((n + j) / 5000) * 5000, k = E + '_' + N;
-      if (!built.has(k)) { const r = await fetch('buildings/' + k + '.json').catch(() => null); if (!r) continue; built.set(k, r.ok ? (await r.json()).map(d => { let x = E * 10, y = N * 10; const o = []; for (let q = 0; q < d.length; q += 2) o.push([(x += d[q]) / 10, (y += d[q + 1]) / 10]); return o }) : []) }
-      if (!all.includes(built.get(k))) all.push(built.get(k));
+  // ---------- buildings and roads (OS OpenMap Local), kept in small files for the Lakes
+  const files = new Map();
+  async function os(dir, [e, n], r) {
+    const all = new Set(), start = dir === 'roads' ? 1 : 0; // roads start with their name
+    for (const i of [-r, r]) for (const j of [-r, r]) {
+      const E = Math.floor((e + i) / 5000) * 5000, N = Math.floor((n + j) / 5000) * 5000, k = dir + '/' + E + '_' + N;
+      if (!files.has(k)) { const f = await fetch(k + '.json').catch(() => null); if (!f) continue; files.set(k, f.ok ? (await f.json()).map(d => { let x = E * 10, y = N * 10; const o = []; for (let q = start; q < d.length; q += 2) o.push([(x += d[q]) / 10, (y += d[q + 1]) / 10]); o.name = start ? d[0] : ''; return o }) : []) }
+      all.add(files.get(k));
     }
-    return all.flat().filter(b => b.some(p => Math.hypot(p[0] - e, p[1] - n) < 100));
+    return [...all].flat();
   }
+  const buildings = async (p, r = 100) => (await os('buildings', p, r)).filter(b => b.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < r));
+  const roads = (p, r) => os('roads', p, r);
   const inside = (b, [x, y]) => b.reduce((v, p, i) => { const q = b[(i + 1) % b.length]; return p[1] > y !== q[1] > y && x < (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) + p[0] ? !v : v }, false);
   // The ground 1.5 m out from the nearest wall to a tapped door (or the tapped point, if there's no wall within 8 m)
   function outside(list, p) {
@@ -158,5 +165,5 @@ window.LEVELS = (() => {
     });
     return at;
   }
-  return { grid, backFrom, load, ground, above, contours, topo, readTopo, isGrid, buildings, outside, start: client => { sb = client } };
+  return { grid, backFrom, load, ground, above, contours, topo, readTopo, isGrid, buildings, roads, inside, top, ungrid, outside, start: client => { sb = client } };
 })();

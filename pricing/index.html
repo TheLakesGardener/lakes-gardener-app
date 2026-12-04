@@ -56,6 +56,9 @@ input,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:
   <div><label for="planning_mm">Planning warning above (mm)</label><input id="planning_mm" type="number" step="1" min="0" required></div>
   <div><label for="guarding_mm">Handrail needed above (mm)</label><input id="guarding_mm" type="number" step="1" min="0" required></div></div>
   <p class="note">The survey adds the handrail and spindles when a deck is higher than this. Building rules (Approved Document K) say 600 mm.</p></section>
+ <section class="card"><h2>Topo sheets</h2>
+  <label for="topo_site_price">Price for one site, without the premium plan (£, optional)</label><input id="topo_site_price" type="number" step="any" min="0">
+  <p class="note">Shown to businesses that don’t have topo sheets in their plan. No payment is taken yet.</p></section>
  <section class="card"><h2>Soil, skips and plants</h2><div class="grid">
   <div><label for="density_t_per_m3">Soil weight (tonnes per m³)</label><input id="density_t_per_m3" type="number" step="any" min="0.01" required></div>
   <div><label for="bulk_bag_m3">Bulk bag (m³)</label><input id="bulk_bag_m3" type="number" step="any" min="0.01" required></div>
@@ -100,7 +103,7 @@ const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clear
 const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const need=r=>{if(r.error)throw new Error(r.error.message);return r.data};
 const guard=fn=>async e=>{if(e&&e.preventDefault)e.preventDefault();try{await fn(e)}catch(x){toast('Not saved: '+x.message)}};
-const FIELDS=['markup_pct','vat_pct','density_t_per_m3','bulk_bag_m3','skip_m3','skip_max_tonnes','bulking_dry','bulking_normal','bulking_wet','renovate_pct','planning_mm','guarding_mm'];
+const FIELDS=['markup_pct','vat_pct','density_t_per_m3','bulk_bag_m3','skip_m3','skip_max_tonnes','bulking_dry','bulking_normal','bulking_wet','renovate_pct','planning_mm','guarding_mm','topo_site_price'];
 const DEF={staff_see_prices:false,markup_pct:0,vat_registered:false,vat_pct:20,density_t_per_m3:1.4,bulk_bag_m3:0.7,skip_m3:4.6,skip_max_tonnes:null,bulking_dry:10,bulking_normal:20,bulking_wet:30,renovate_pct:60,planning_mm:300,guarding_mm:600,category_markup:{},shrink_pct:{small:30,medium:30,large:30,tree:30}};
 let me,zones=[],prices=[],zone=null,pts=[],map,shape;
 

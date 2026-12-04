@@ -40,6 +40,7 @@ h3{font-size:16px;margin:16px 0 2px}.total{font-size:24px;font-weight:700;color:
 .plabel{background:none;border:0;box-shadow:none;font-size:11px;font-weight:600;padding:0;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}.plabel:before{display:none}
 .spot span{position:absolute;transform:translate(-50%,-50%);background:#fffd;border-radius:6px;padding:1px 5px;font:600 12px system-ui;white-space:nowrap}.spot.door span{background:var(--green);color:#fff}#lvBtn[aria-pressed=true]{background:var(--ink);color:#fff}
 .wide{width:100%;min-height:52px;margin-top:10px;font-size:16px}a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}.btn:disabled{opacity:.45}#v-levels .item{padding:14px 0}#v-levels .card{margin-top:10px}.stepper{display:flex;align-items:center;gap:10px}.stepper .btn{flex:1;min-height:60px;font-size:28px}.stepper b{font-size:32px;min-width:56px;text-align:center}
+#align,#amap{position:absolute;inset:0;background:#fff}#align{z-index:550}button.f{flex:1 1 120px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;z-index:9999;display:none;max-width:90vw}
 #doc{display:none}
 @media(max-width:860px){#work{grid-template-columns:minmax(0,1fr);grid-template-rows:45vh minmax(0,1fr)}.panel{border-left:0;border-top:1px solid var(--line)}#work{position:relative}#work.typing .panel{position:absolute;inset:0;z-index:700}}
@@ -51,7 +52,7 @@ h3{font-size:16px;margin:16px 0 2px}.total{font-size:24px;font-weight:700;color:
 <div id="home"><div class="card" id="signin" hidden><p>Sign in to load prices and share surveys with your team.</p><button class="btn pri" id="goMain" type="button">Open the main app to sign in</button></div>
  <button class="btn pri" id="newBtn" type="button">+ New survey</button><div id="projects" style="margin-top:12px"></div></div>
 <div id="work" hidden>
- <div class="mapwrap"><div id="map"></div><div class="hint" id="hint"></div>
+ <div class="mapwrap"><div id="map"></div><div class="hint" id="hint"></div><div id="align" hidden><div id="amap"></div></div>
   <div class="views" id="views" role="group" aria-label="Plan shown"><button type="button" data-view="survey" aria-pressed="true">Survey plan</button><button type="button" data-view="design" aria-pressed="false">Design plan</button></div>
   <div class="bar" id="bar" role="status" hidden><b id="barMsg"></b><button class="btn" id="undo" type="button">Undo</button><button class="btn pri" id="finish" type="button">Finish</button><button class="btn warn" id="cancel" type="button">Cancel</button></div>
   <div class="tools" id="tools"><button class="btn pri" id="addPlant" type="button">+ Plant</button><button class="btn pri" id="addWork" type="button">+ Work</button><button class="btn" id="lvBtn" type="button" aria-pressed="false">Levels</button></div></div>
@@ -61,6 +62,6 @@ h3{font-size:16px;margin:16px 0 2px}.total{font-size:24px;font-weight:700;color:
 <div id="doc"></div><div class="toast" id="toast" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="../site-pack/lib/supabase.js"></script><script src="../site-pack/lib/dwgview.js"></script>
-<script src="../pricing/calc.js"></script><script src="../plants/search.js"></script><script src="levels.js"></script><script src="survey.js"></script>
+<script src="../pricing/calc.js"></script><script src="../plants/search.js"></script><script src="levels.js"></script><script src="topo.js"></script><script src="survey.js"></script>
 </body>
 </html>
