@@ -7,7 +7,7 @@ const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clear
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Phone storage is full')}}};
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const unit=u=>String(u||'').replace('m2','m²').replace('m3','m³');
-const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:window.signInLock}});
 const need=r=>{if(r.error)throw new Error(r.error.message);return r.data};
 const STAGES=['Clearance','Groundworks','Building and paving','Planting and lawns','Site costs','Maintenance'];
 const STAGE_OF={Maintenance:5,Clearance:0,Earthworks:1,Drainage:1,Services:1,Bases:1,Irrigation:1,'Soft landscaping':3,Planting:3,Lawns:3,Site:4,'Borders and planting':3,'Clearance and removal':0,'Drainage, irrigation, lighting and services':1,'Site costs':4};
@@ -522,10 +522,17 @@ $('v-site').onclick=async e=>{
   P.site=[r.result.latitude,r.result.longitude];const z=ctx&&CALC.zoneAt(P.site,ctx.zones);if(z){P.zone=z.id;toast('Zone set to '+z.name);await tryPrices()}save();if(!P.drawing)map.setView(P.site,19);render()}
  if(e.target.id==='delP'){if(Date.now()-arm>3000){arm=Date.now();return toast('Tap Delete survey again to confirm')}P.deleted=true;save();$('back').click()}};
 
-const money=c=>`<p class="total">${c.noTree?`<span class="need">${TREE}</span>`:c.noPrice?'<span class="need">Needs a price</span>':c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)+(c.maint&&see()?' a visit':'')}</p>${c.maint&&c.amount&&see()?(y=>`<p class="r"><b>${gbp(y.month)} a month</b>, ${gbp(y.year)} a year</p>`)(perYear(c.amount,c.maint.n)):''}${c.noPrice?'<p class="note r"><a href="../pricing/index.html">Set it on the pricing page</a></p>':''}<p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
+const money=c=>`<p class="total">${c.noTree?`<span class="need">${TREE}</span>`:c.noPrice?'<span class="need">Needs a price</span>':c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)+(c.maint&&see()?' a visit':'')}</p>${c.maint&&c.amount&&see()?(y=>`<p class="r"><b>${gbp(y.month)} a month</b>, ${gbp(y.year)} a year</p>`)(perYear(c.amount,c.maint.n)):''}<p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
+let changing=''; // the work item whose type is being chosen again. It keeps its old item until a new one is picked.
+// The owner can price their own items here. It's saved to the pricing page.
+const priceBox=i=>`<div class="card"><label for="newPrice">Your price, ex VAT (£ per ${esc({m2:'m²',m:'metre',each:'one'}[prices[i.code].unit]||prices[i.code].unit)})</label><div class="row"><input id="newPrice" ${N} style="flex:1"><button class="btn pri" type="button" data-do="setPrice">Save price</button></div><p class="note">Saved to your pricing page and used in every survey.${P.zone?' This survey’s zone % is added on top.':''}</p></div>`;
+async function setPrice(i,b){const v=+$('newPrice').value;if(!(v>0))return toast('Type a price first');if(!navigator.onLine)return toast('Saving a price needs signal');b.disabled=true;
+ try{if(!need(await sb.from('custom_items').update({price:CALC.p2(v)}).eq('id',i.code.slice(2)).select('id')).length)throw new Error('this item isn’t on your pricing page any more');
+  toast('Price saved')}catch(x){b.disabled=false;return toast('Not saved: '+x.message)}
+ await tryPrices();render()}
 // + Work: 1 shape, 2 work type, 3 item
 const big=(a,t,n='')=>`<button class="item" type="button" ${a}><span><b>${esc(t)}</b>${n?`<br><span class="note">${esc(n)}</span>`:''}</span><b>›</b></button>`;
-function workSteps(i){const back='<button class="btn" type="button" data-do="list">‹ All items</button>';
+function workSteps(i){const back=i&&changing?`<button class="btn" type="button" data-do="keep">‹ Keep ${esc((prices[i.code]||{name:'it as it is'}).name)}</button>`:'<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(!i)return back+'<h3>1. Choose the shape</h3>'+big('data-shape="area"','Draw area','Paving, lawns, borders, clearance')+big('data-shape="line"','Draw line','Fences, walls, edging, drains')+big('data-shape="point"','Place point','Single plants, gates, lights, weekly costs');
  if(draw&&draw.item===i)return`<h3>1. Draw it on the map</h3><p>${MSG[i.shape]}, then tap <b>Finish</b>.</p><p class="total">${measured(i)}</p>`;
  const fits=list.filter(p=>FITS[i.shape].includes(p.measure_type)),types=Object.keys(CALC.WORK).filter(t=>fits.some(p=>CALC.workType(p)===t)),size=`<p class="total">${measured(i)}</p>`;
@@ -539,7 +546,8 @@ const bin=i=>{if(i&&raw(i)){const q=en(i.pts[0]);if(q)(P.gone||=[]).push(q.map(M
 function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
  if(i&&raw(i)){$('v-items').innerHTML=foundPanel(i);return}
  if(i&&i.kind==='surface'){$('v-items').innerHTML=surfPanel(i);return}
- if(sel==='new'||i&&i.kind==='work'&&!i.code){$('v-items').innerHTML=workSteps(i);return}
+ if(changing!==sel)changing='';
+ if(sel==='new'||i&&i.kind==='work'&&(!i.code||changing)){$('v-items').innerHTML=workSteps(i);return}
  if(!i){$('v-items').innerHTML=surfList()+(all().map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.noTree?TREE:l.amount==null?'To finish':seen(l.amount)+(l.maint&&see()?' a visit':'')}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b>, <b>+ Work</b> or <b>+ Surface</b> on the map.</p>')+foundList();return}
  const c=cost(i);let h='<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(i.kind==='plant')h+='<div class="pname"><div class="f"><label>Plant name<input data-k="name" id="pname" value="'+esc(i.name)+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing to search"></label><div class="drop" id="drop" hidden></div></div><label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-photo></label><label class="btn">Choose file<input type="file" accept="image/*" data-photo></label></div><div id="pres"></div>'+
@@ -557,7 +565,7 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
   if(isDeck(i))h+='<h3>Raised above the ground?</h3>'+(P.ffl?`<div class="row">${field('deckMm','Finished level (mm)',i.deckMm,N)}${pick('deckSide','Measured',opt('below','Below the floor',i.deckSide)+opt('above','Above the floor',i.deckSide))}</div><div id="dk">${deckInfo(i)}</div>`:big('data-do="levels"','Set the floor level first','Then type the deck’s finished level here'))}
  h+=(i.kind==='work'&&isMaint(i)?`<div class="row">${pick('freq','How often',Object.entries(CALC.FREQ).map(([k,t])=>opt(k,t,i.freq)).join(''))}${i.freq==='custom'?field('times','Visits a year',i.times,N):''}</div><div class="row">${['m1','m2'].map((k,n)=>pick(k,n?'Last month':'First month',CALC.MONTHS.map((t,m)=>opt(m+1,t,i[k])).join(''))).join('')}</div>`:
  pick('stage','Stage',opt('','Automatic ('+STAGES[cost({...i,stage:''}).stage]+')',i.stage)+STAGES.slice(0,5).map(s=>opt(s,s,i.stage)).join('')))+
- `<div id="amt">${money(c)}</div><div class="row">${i.from?`<button class="btn" type="button" data-id="${esc(i.from)}">See the surface</button>`:`<button class="btn" type="button" data-do="move">${i.kind==='plant'?'Move':'Redraw'}</button>`}<button class="btn warn" type="button" data-do="del">Delete</button></div>`;
+ `<div id="amt">${money(c)}</div>${c.noPrice&&owner&&i.code.startsWith('c:')?priceBox(i):''}<div class="row">${i.from?`<button class="btn" type="button" data-id="${esc(i.from)}">See the surface</button>`:`<button class="btn" type="button" data-do="move">${i.kind==='plant'?'Move':'Redraw'}</button>`}${i.kind==='work'?'<button class="btn" type="button" data-do="change">Change item</button>':''}<button class="btn warn" type="button" data-do="del">Delete</button></div>`;
  $('v-items').innerHTML=h}
 $('v-items').oninput=e=>{const i=P.items.find(x=>x.id===sel),k=e.target.dataset.k;if(!i||!k||e.target.tagName==='SELECT')return;delete i.auto;i[k]=e.target.value;if(k==='name'){if(i.name!==i.lib)delete i.lib;drop(i.name)}save();light()};
 // ---------- plant name: search the library, or identify from a photo
@@ -575,7 +583,9 @@ $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i
  if(D.id){cancelDraw();sel=D.id;wtype='';render()}
  else if(D.shape){const n=workItem(D.shape);startDraw({kind:'shape',item:n,isNew:true},MSG[D.shape]);P.items.push(n);sel=n.id;render()}
  else if(D.type){wtype=D.type;renderItems();$('v-items').scrollTop=0}
- else if(D.code){i.code=D.code;i.amountUnit=D.code==='88'?'':'m3';if(isMaint(i))Object.assign(i,CALC.usually(prices[i.code].name));wtype='';save();render();$('v-items').scrollTop=0}
+ else if(D.code){const was=prices[i.code];i.code=D.code;
+  if(changing){changing='';i.stage='';if(!was||was.measure_type!==prices[i.code].measure_type)i.amount='';if(!isDeck(i)){i.deckMm='';delete i.deck;delete i.wall}} // keeps the shape; drops what only suited the old item
+  i.amountUnit=D.code==='88'?'':'m3';if(isMaint(i))Object.assign(i,CALC.usually(prices[i.code].name));wtype='';save();render();$('v-items').scrollTop=0}
  else if(D.act){i.action=D.act;save();render()}
  else if(D.name!=null){namePlant(i,D.name);save();render()}
  else if(D.wall){const n=+D.wall,w=i.wall||[];i.wall=w.includes(n)?w.filter(x=>x!==n):[...w,n];save();render()}
@@ -585,6 +595,9 @@ $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i
  else if(D.do==='levels')tab('levels');
  else if(D.do==='types'){wtype='';renderItems()}
  else if(D.do==='list'){cancelDraw();sel=null;render()}
+ else if(D.do==='change'){changing=i.id;i.shape=shape(i);wtype='';renderItems();$('v-items').scrollTop=0}
+ else if(D.do==='keep'){changing=wtype='';renderItems()}
+ else if(D.do==='setPrice')setPrice(i,b)
  else if(D.do==='there'){delete i.auto;save();render();$('v-items').querySelector('[data-act]').scrollIntoView({block:'center'})}
  else if(D.do==='under'){i.under=!i.under;save();render()}
  else if(D.do==='del'){cancelDraw();bin(i);sel=null;save();render()}

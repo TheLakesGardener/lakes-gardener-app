@@ -6,7 +6,6 @@
 <title>Pricing – owner only</title>
 <meta name="theme-color" content="#2e5e3e">
 <link rel="icon" href="../icon-192.png">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef2ee,#121614);--card:light-dark(#fff,#1c221e);--ink:light-dark(#18211b,#e6ece7);--muted:light-dark(#5d6a60,#9aa79d);--line:light-dark(#d9e1da,#2c352f);--green:#2e5e3e;--soft:light-dark(#e4eee6,#22362a)}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -37,7 +36,7 @@ input,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:
 <body>
 <header><a href="../hub/index.html" title="All tools">☰</a><h1>Pricing (owner only)</h1></header>
 <main>
-<div class="card" id="gate"><p id="gateMsg">Loading…</p><button class="btn pri" id="goMain" type="button" hidden>Open the main app to sign in</button></div>
+<div class="card" id="gate"><p id="gateMsg">Loading…</p><button class="btn pri" id="goMain" type="button" hidden>Open the main app to sign in</button><button class="btn pri" id="again" type="button" hidden>Try again</button></div>
 <div id="app" hidden>
  <form id="f">
  <section class="card"><h2>Your markup</h2><p class="note">Added on top of the industry rates. Clients only ever see the final price.</p>
@@ -90,7 +89,6 @@ input,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:
 </div>
 </main>
 <div class="toast" id="toast" role="status"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="../site-pack/lib/supabase.js"></script>
 <script src="calc.js"></script>
 <script>
@@ -100,7 +98,10 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gbp=n=>'£'+(+n).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',3500)};
-const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+// No request can hang: each one gives up after 8 seconds, and anything that only reads is tried once more.
+const timed=async(u,o={})=>{const go=()=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);return fetch(u,{...o,signal:c.signal}).finally(()=>clearTimeout(t))};
+ try{return await go()}catch(x){if((o.method||'GET')!=='GET'&&!/rpc\/(crew_context|pricing_context|price_list)/.test(u))throw x;return go()}};
+const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{global:{fetch:timed},auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:window.signInLock}});
 const need=r=>{if(r.error)throw new Error(r.error.message);return r.data};
 const guard=fn=>async e=>{if(e&&e.preventDefault)e.preventDefault();try{await fn(e)}catch(x){toast('Not saved: '+x.message)}};
 const FIELDS=['markup_pct','vat_pct','density_t_per_m3','bulk_bag_m3','skip_m3','skip_max_tonnes','bulking_dry','bulking_normal','bulking_wet','renovate_pct','planning_mm','guarding_mm','topo_site_price'];
@@ -109,13 +110,13 @@ let me,zones=[],prices=[],zone=null,pts=[],map,shape;
 
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
 async function start(){
- const {data}=await sb.auth.getSession();
+ $('again').hidden=true;$('gateMsg').textContent='Loading…';
+ const {data,error}=await sb.auth.getSession();if(error)throw new Error('signing in didn’t work ('+error.message+')');
  if(!data.session){$('gateMsg').textContent='Sign in to see your pricing.';$('goMain').hidden=false;return}
  me=data.session.user;
- const role=need(await sb.rpc('crew_context'));
+ const [r,p]=await Promise.all([sb.rpc('crew_context'),sb.from('company_pricing').select('*')]),role=need(r);
  if(!role||role.role!=='owner'){$('gateMsg').textContent='Only the business owner can see this page.';return}
- const rows=need(await sb.from('company_pricing').select('*'));fill({...DEF,...(rows[0]||{})});await loadCustom();
- await refresh();$('gate').hidden=true;$('app').hidden=false}
+ const rows=need(p);fill({...DEF,...(rows[0]||{})});await Promise.all([loadCustom(),refresh()]);$('gate').hidden=true;$('app').hidden=false}
 function fill(p){FIELDS.forEach(k=>$(k).value=p[k]??'');$('vat_registered').checked=p.vat_registered;$('staff_see_prices').checked=p.staff_see_prices;fill.cat=p.category_markup;
  $('shrink').innerHTML=Object.entries(CALC.BANDS).map(([k,b])=>`<div><label for="sh_${k}">${esc(b.label)}</label><input id="sh_${k}" type="number" step="any" min="0" max="100" required value="${esc(p.shrink_pct[k])}"></div>`).join('')}
 // ---- the owner's own items (saved with everything else by the Save button)
@@ -155,7 +156,8 @@ $('aprSave').onclick=guard(async()=>{if($('aprPct').value==='')return toast('Typ
 function charge(h={}){const d=document.createElement('div');d.className='charge';d.innerHTML=`<input placeholder="e.g. Clean air zone" aria-label="Charge name" value="${esc(h.name)}"><input type="number" step="0.01" min="0" placeholder="£" aria-label="Amount £ ex VAT" value="${esc(h.amount)}"><select aria-label="Charged per"><option value="day">per vehicle per day</option><option value="delivery">per delivery</option></select><button class="btn" type="button" aria-label="Remove charge">✕</button>`;
  d.querySelector('select').value=h.per||'day';d.querySelector('button').onclick=()=>d.remove();$('zCh').append(d)}
 function area(){if(shape)shape.remove();shape=L.polygon(pts,{color:'#2e5e3e'}).addTo(map)}
-function edit(z){zone=z;$('zf').hidden=false;$('zName').value=z.name||'';$('zUp').value=z.uplift_pct??0;$('zDel').hidden=!z.id;$('zCh').innerHTML='';(z.charges||[]).forEach(charge);pts=(z.boundary||[]).slice();
+const mapCode=()=>window.L?Promise.resolve():new Promise((ok,no)=>{document.head.insertAdjacentHTML('afterbegin','<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">');const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('no signal'))};document.head.append(s)}); // only needed for zones
+async function edit(z){try{await mapCode()}catch(x){return toast('The map needs signal. Try again.')}zone=z;$('zf').hidden=false;$('zName').value=z.name||'';$('zUp').value=z.uplift_pct??0;$('zDel').hidden=!z.id;$('zCh').innerHTML='';(z.charges||[]).forEach(charge);pts=(z.boundary||[]).slice();
  if(!map){map=L.map('zmap').setView([54.38,-2.91],9);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);map.on('click',e=>{pts.push([e.latlng.lat,e.latlng.lng]);area()})}
  map.invalidateSize();area();if(pts.length)map.fitBounds(shape.getBounds());$('zf').scrollIntoView({behavior:'smooth'})}
 $('zNew').onclick=()=>edit({});$('zAddCh').onclick=()=>charge();$('zClear').onclick=()=>{pts=[];area()};$('zCancel').onclick=()=>$('zf').hidden=true;
@@ -164,7 +166,9 @@ $('zf').onsubmit=guard(async()=>{const row={name:$('zName').value.trim(),uplift_
   charges:[...$('zCh').children].map(d=>({name:d.children[0].value.trim(),amount:+d.children[1].value,per:d.children[2].value})).filter(h=>h.name&&h.amount>0)};
  need(zone.id?await sb.from('price_zones').update(row).eq('id',zone.id):await sb.from('price_zones').insert(row));$('zf').hidden=true;await refresh();toast('Zone saved')});
 let arm=0;$('zDel').onclick=guard(async()=>{if(Date.now()-arm>3000){arm=Date.now();return toast('Tap Delete zone again to confirm')}need(await sb.from('price_zones').delete().eq('id',zone.id));$('zf').hidden=true;await refresh();toast('Zone deleted')});
-start().catch(e=>{$('gateMsg').textContent='Could not load pricing: '+e.message});
+const begin=()=>{const t=setTimeout(()=>{if(!$('gate').hidden){$('gateMsg').textContent='Still loading. The signal may be weak.';$('again').hidden=false}},10000);
+ start().catch(e=>{$('gateMsg').textContent='Could not load pricing: '+(/abort|fetch/i.test(e.message)?'no answer. Check your signal.':e.message);$('again').hidden=false}).finally(()=>clearTimeout(t))};
+$('again').onclick=()=>location.reload();begin();
 }
 </script>
 </body>

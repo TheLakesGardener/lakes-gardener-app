@@ -119,5 +119,11 @@
       for (let i = 0, j = b.length - 1; i < b.length; j = i++) if ((b[i][0] > point[0]) !== (b[j][0] > point[0]) && point[1] < (b[j][1] - b[i][1]) * (point[0] - b[i][0]) / (b[j][0] - b[i][0]) + b[i][1]) hit = !hit;
       return hit }) || null;
   }
+  // Every open page shares one sign-in lock. If a phone pauses another page while it holds the lock, this one would wait forever, so it carries on after 2 seconds.
+  let stuck = false;
+  root.signInLock = (name, wait, fn) => new Promise((ok, no) => {
+    let ran = false; const go = () => { if (ran) return; ran = true; return Promise.resolve().then(fn).then(ok, no) }, t = setTimeout(() => { stuck = true; go() }, stuck ? 0 : 2000);
+    if (!root.navigator || !navigator.locks) { clearTimeout(t); go() } else navigator.locks.request(name, () => { clearTimeout(t); stuck = false; return go() }).catch(() => go());
+  });
   root.CALC = { p2, quantity, bags, bagsToM3, digs, skips, steps, plant, BANDS, quote, compare, footer, zoneAt, WORK, workType, FREQ, MONTHS, visits, usually, season, jobDates };
 })(typeof window === 'undefined' ? globalThis : window);
