@@ -46,7 +46,11 @@ async function getPrices(){const z=P.zone||'',k='sv_prices_'+z;
 const tryPrices=()=>getPrices().catch(x=>toast('Prices not updated: '+x.message));
 
 // ---------- list of surveys
-function home(){$('projects').innerHTML=projects.filter(p=>!p.deleted).map(p=>`<button class="item" type="button" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="note">${p.type==='business'?'Business':'Residential'} · ${p.items.length} items</span></span><b>›</b></button>`).join('')||'<p class="note">No surveys yet.</p>'}
+function home(){$('projects').innerHTML=projects.filter(p=>!p.deleted).map(p=>`<button class="item" type="button" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="note">${p.type==='business'?'Business':'Residential'} · ${p.items.filter(i=>!raw(i)).length} items</span></span><b>›</b></button>`).join('')||'<p class="note">No surveys yet.</p>'}
+const AREA={name:'Kendal',at:[351500,492700],r:4000};let saving='';
+async function offline(){const b=$('offline'),n=sess?await LEVELS.missing(AREA.at,AREA.r).catch(()=>null):null;b.hidden=!n&&!saving;b.disabled=!!saving;b.textContent=saving||`Save ${AREA.name} for offline (about ${Math.max(1,Math.round((n||0)*.11))} MB)`}
+$('offline').onclick=async()=>{if(!navigator.onLine)return toast('This needs signal');saving=`Saving ${AREA.name}…`;offline();let ok=false;
+ try{const m=await LEVELS.saveArea(AREA.at,AREA.r,(d,t)=>{saving=`Saving ${AREA.name}: ${Math.round(d/t*100)}%. Keep this page open`;$('offline').textContent=saving});ok=!m;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();toast(ok?`${AREA.name} is saved on this device`:`${m} pieces didn’t save. Tap the button again.`)}catch(x){toast('Not all saved: '+x.message)}saving='';offline()};
 $('projects').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.id)};
 $('newBtn').onclick=()=>{P={id:uid('sv'),name:'New survey',client:'',type:'residential',zone:'',ground:'normal',days:1,vehicles:1,deliveries:0,drawing:'',postcode:'',site:null,items:[]};projects.unshift(P);save();open(P.id)};
 $('back').onclick=()=>{cancelDraw();topoOn=false;P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
@@ -78,7 +82,7 @@ async function base(){if(map)map.remove();ppm=doc=fd=null;walls=[];lv=false;rend
   else{map.setView([0,0],0);$('hint').textContent='This drawing isn’t on this device yet. Open it once in Site Pack, then come back.'}}
  else{map=L.map('map').setView(P.site||[54.38,-2.91],P.site?19:13);tiles=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   const pts=P.items.flatMap(i=>i.pts);if(pts.length)map.fitBounds(L.latLngBounds(pts),{maxZoom:20,padding:[40,40]})}
- baseOn();under=null;showSat();renderLayers();ghost=L.layerGroup().addTo(map);map.on('mousemove',follow);group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()})}
+ baseOn();under=null;showSat();renderLayers();ghost=L.layerGroup().addTo(map);map.on('mousemove',follow);group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);if(d&&P.sheet&&P.sheet.rev===P.drawing&&!$('hint').textContent)$('hint').textContent=treeNote();baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()});const far=()=>map.getContainer().classList.toggle('far',pxPerM()<9);map.on('zoomend',far);far()}
 
 // ---------- measuring (metres)
 const flat=pts=>{if(P.drawing)return ppm?pts.map(p=>[p[1]/ppm,p[0]/ppm]):null;const R=6371008.8,r=Math.PI/180,c=Math.cos(pts[0][0]*r);return pts.map(p=>[R*p[1]*r*c,R*p[0]*r])};
@@ -89,10 +93,13 @@ const shape=i=>i.shape||Object.keys(FITS).find(k=>prices[i.code]&&FITS[k].includ
 const size=i=>({area:[CALC.p2(area(i.pts)),'m²'],line:[CALC.p2(len(i.pts)),'m'],point:[i.pts.length,i.pts.length===1?'point':'points']}[shape(i)]),measured=i=>size(i).join(' ');
 
 // ---------- price for each item (ex VAT). amount null = something still needed
-const raw=i=>!!i.auto&&!i.name&&i.action==='existing'; // a tree found from LiDAR that nobody has touched yet
+const raw=i=>!!i.auto&&!i.name&&i.action==='existing'; // a tree found from LiDAR that nobody has confirmed yet: not part of the survey
+const isTree=i=>i.band==='tree'||i.tall>=4&&!i.under; // trees never get an automatic price
+const TREE='Tree surgery – enter price';
 function cost(i){const own=STAGES.indexOf(i.stage);
  if(i.kind==='plant'){const c=prices['9'],spec={remove:'Remove, including roots, and dispose of off site.',renovate:'Renovation prune and keep.',existing:'Keep and protect.'}[i.action];
-  return{stage:own<0?0:own,raw:raw(i),name:`${ACTION[i.action]}: ${i.name||(i.auto?`tree, ${i.tall} m tall`:'plant')}`,qty:1,unit:'plant',amount:!see()?0:c||i.action==='existing'?CALC.plant(i.action,i.band,c?c.price:0,ctx,i.treePrice):null,dug:0,spec:`${CALC.BANDS[i.band].label}. ${spec}`}}
+  const tr=isTree(i),band=tr?'tree':i.band,amount=!see()?0:c||tr||i.action==='existing'?CALC.plant(i.action,band,c?c.price:0,ctx,i.treePrice):null;
+  return{stage:own<0?0:own,name:`${ACTION[i.action]}: ${i.name||(tr?'tree':'plant')}`,qty:1,unit:tr?'tree':'plant',amount,noTree:tr&&amount==null,dug:0,spec:`${CALC.BANDS[band].label}. ${spec}`}}
  const it=prices[i.code];if(!it)return{stage:own<0?2:own,name:i.code?'Work no longer on the price list':'Work: choose what it is',qty:size(i)[0],unit:size(i)[1],amount:null,dug:0,spec:''};
  const bulk=['volume','weight'].includes(it.measure_type)||it.code==='88',q={area:area(i.pts),length:len(i.pts),height:i.height,depthMm:i.depthMm,count:i.pts.length||1};
  if(i.amount!==''&&i.amount!=null){const a=+i.amount;if(bulk&&i.amountUnit==='t')q.tonnes=a;else if(bulk&&i.amountUnit==='m3')q.m3=a;else q.area=q.length=q.count=a}
@@ -100,7 +107,7 @@ function cost(i){const own=STAGES.indexOf(i.stage);
  const amount=step?CALC.steps(it,{treadArea:qty,riserMm:i.riserMm||170,width:i.width,risers:i.risers}):CALC.p2(qty*it.price);
  const digs=CALC.digs(it),dug=!digs?0:it.measure_type==='volume'?qty:it.measure_type==='area'?qty*(+i.digMm||0)/1000:+i.digM3||0;
  return{stage:own<0?STAGE_OF[it.category]??2:own,name:it.name,qty:CALC.p2(qty),unit:unit(it.unit),price:step?null:it.price,amount:qty>0&&!(see()&&it.price==null)?amount:null,noPrice:see()&&it.price==null,dug,spec:it.specification,digs,covered:it.includes_skip_disposal}}
-const all=()=>P.items.filter(i=>i.kind!=='surface').flatMap(i=>[{id:i.id,tall:i.tall,...cost(i)},...(rail(i)?[{id:i.id,...railCost(i)}]:[])]); // high decks bring their handrail
+const all=()=>P.items.filter(i=>i.kind!=='surface'&&!raw(i)).flatMap(i=>[{id:i.id,tall:i.tall,...cost(i)},...(rail(i)?[{id:i.id,...railCost(i)}]:[])]); // high decks bring their handrail
 const vat=()=>P.type==='residential'&&ctx.vatRegistered?1+ctx.vatPct/100:1;
 const seen=a=>see()?gbp(CALC.p2(a*vat())):'';
 function build(){const L=all(),out=L.filter(l=>l.amount);const z=ctx.zones.find(x=>x.id===P.zone);
@@ -134,6 +141,8 @@ function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);
  const px=spreadOf(i)*pxPerM();if(px<20)map.setView(p,Math.min(map.getMaxZoom(),Math.ceil(map.getZoom()+Math.log2(20/px))),{animate:false})} // too far out to see it
 function paint(){if(!group||!P)return;group.clearLayers();
  P.items.forEach(i=>{if(!i.pts.length)return;let s;const on=i.id===sel;if(!on&&off.has(layerOf(i)))return;
+  if(raw(i)){if(tracing())return;s=L.featureGroup([L.circle(i.pts[0],{color:'#6f7772',weight:on?4:2,dashArray:'6 6',radius:spreadOf(i)/2*(P.drawing?ppm||1:1),fillOpacity:on?.3:.08})]);s.getLayers()[0].bindTooltip('Suggested – confirm',{permanent:true,direction:'center',className:'plabel sug'});
+   s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;tab('items');render()});s.addTo(group);return}
   if(i.kind==='plant'){if(tracing()||design&&i.action==='remove')return;
    const shrink=design&&i.action==='renovate'?1-(ctx?ctx.shrinkPct[i.band]:30)/100:1,o={color:COLOR[i.action],weight:2};
    // same outline for every plant, so only the spread changes the size; the selected one is filled more strongly
@@ -290,8 +299,8 @@ function sheetPanel(){const s=PS(),f=(k,l)=>field(k,l,s[k],N),o=P.over,b='<butto
  (s.rev?`<div class="card"><b>Topo sheet ready</b><p class="note">${esc(s.told||'')}</p><a class="btn pri wide" href="../site-pack/index.html">Open in Site Pack</a>${P.drawing===s.rev?'<button class="btn wide" type="button" data-t="map">Survey on the satellite map</button>':'<button class="btn wide" type="button" data-t="sheet">Survey on the sheet</button>'}<div class="row"><button class="btn f" type="button" data-t="pdf">PDF</button><button class="btn f" type="button" data-t="dxf">DXF</button></div><button class="btn wide" type="button" data-t="hard">Suggest hard surfaces (experimental)</button></div>`:'')+
  `<p class="note">${TOPO.NOTE} ${TOPO.CREDIT}</p>`}
 // Plants and works as they are now
-function liveShapes(shown){const out=[],h=.6;P.items.forEach(i=>{if(!i.pts.length||shown&&off.has(layerOf(i)))return;const q=i.pts.map(xy);if(!q[0])return;
- if(i.kind==='plant'){if(shown&&design&&i.action==='remove')return;const small=shown&&design&&i.action==='renovate'?1-(ctx?ctx.shrinkPct[i.band]:30)/100:1;const l=raw(i)?'TREES':'PLANTS',t=(i.action==='existing'||shown&&design?'':ACTION[i.action]+': ')+(i.name||(i.tall?i.tall+' m':'')),o=l==='PLANTS'&&i.action!=='existing'?{colour:COLOR[i.action]}:{};
+function liveShapes(shown){const out=[],h=.6;P.items.forEach(i=>{if(!i.pts.length||raw(i)||shown&&off.has(layerOf(i)))return;const q=i.pts.map(xy);if(!q[0])return;
+ if(i.kind==='plant'){if(shown&&design&&i.action==='remove')return;const small=shown&&design&&i.action==='renovate'?1-(ctx?ctx.shrinkPct[i.band]:30)/100:1;const l=isTree(i)&&!i.name&&i.action==='existing'?'TREES':'PLANTS',t=(i.action==='existing'||shown&&design?'':ACTION[i.action]+': ')+(i.name||(i.tall?i.tall+' m':'')),o=l==='PLANTS'&&i.action!=='existing'?{colour:COLOR[i.action]}:{};
   out.push({l,p:TOPO.circle(q[0],spreadOf(i)/2*small),c:true,...o},{l,p:TOPO.circle(q[0],.15,6),c:true,...o});if(t)out.push({l,t,at:[q[0][0]+.3,q[0][1]-.8],h,...o});return}
  if(i.kind==='surface'){if(i.guess||q.length<3)return;const m=[0,1].map(k=>q.reduce((s,p)=>s+p[k],0)/q.length);out.push({l:'SURFACES',p:q,c:true,w:true},{l:'SURFACES',t:`${i.surface||'Surface'} ${size(i).join(' ')}`,at:[m[0]-2,m[1]],h});return}
  const k=shape(i),c=cost(i);(k==='point'?q.map(p=>({l:'WORKS',p:TOPO.circle(p,.3,8),c:true})):[{l:'WORKS',p:q,c:k==='area',w:true}]).forEach(s=>out.push(s));out.push({l:'WORKS',t:`${c.name} ${size(i).join(' ')}`,at:q[0],h})});return out}
@@ -299,8 +308,10 @@ async function compute(trees){const s=PS(),o=P.over,v=o&&await vecOf(o.rev);let 
  if(v){const t=LEVELS.readTopo(v).spots.map(p=>[...turn(o.T,p),p[2]]);if(t.length)spots=t;lines=v.groups.filter(g=>v.layers[g.layer]&&v.layers[g.layer].on).flatMap(g=>g.lines.map(l=>{const q=[];for(let i=0;i<l.length;i+=2)q.push(turn(o.T,real(v,l[i],l[i+1])));return q}))}
  const num=(k,d,lo)=>Math.max(lo,+s[k]||d);
  return TOPO.build({pts:s.pts.map(en),buffer:s.buffer===''?10:Math.min(100,+s.buffer),gap:num('gap',.25,.05),every:num('every',5,1),check:num('check',.3,.01),zero:P.ffl?P.ffl.level:null,local,spots,lines,trees,road:k=>Math.min(30,+s['w'+k]||TOPO.ROAD[k][1])})}
+let FLOWN={};fetch('flown.json').then(r=>r.json()).then(j=>{FLOWN=j;if(P)render()}).catch(()=>{});
+const treeNote=()=>{const q=P.sheet&&P.sheet.pts.length?en(P.sheet.pts[0]):null,y=q&&FLOWN[q.map(v=>Math.floor(v/5000)*5000).join('_')];return`Tree positions from LiDAR${y?' flown '+y:''} – may be out of date.`};
 const datum=()=>P.ffl?`Levels are in metres from the finished floor level (0.00 = ${P.ffl.level.toFixed(2)} m ${P.ffl.how==='topo'?'on the topo survey':'above sea level'}). Floor level: ${HOW[P.ffl.how][0]}.${unsure()?' '+unsure()+'.':''}`:'Levels are in metres above sea level (approximate).';
-const labels=()=>[`${P.name}. ${datum()}`,TOPO.NOTE,TOPO.CREDIT];
+const labels=()=>[`${P.name}. ${datum()}`,treeNote(),TOPO.NOTE,TOPO.CREDIT];
 // Site Pack keeps its drawings on this phone, and shares them next time it's opened
 async function addSheet(d){const shapes=[...d.shapes,...liveShapes()],full=[...shapes,...TOPO.notes(d,labels())],id='r'+Date.now(),vec=TOPO.toVec(full),blob=new Blob([TOPO.toDXF(full)],{type:'application/dxf'});
  await new Promise((ok,no)=>{const r=indexedDB.open('sitepack',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>no(r.error);r.onsuccess=()=>{const t=r.result.transaction('kv','readwrite'),k=t.objectStore('kv'),g=k.get('sheets');
@@ -310,12 +321,13 @@ async function addSheet(d){const shapes=[...d.shapes,...liveShapes()],full=[...s
  P.sheet.rev=id;return id}
 async function buildSheet(){busy='Building the sheet. This takes a few seconds…';renderLevels();const p=P;try{await new Promise(r=>setTimeout(r,50));const d=await compute(true);if(P!==p)return;
   P.items=P.items.filter(i=>!raw(i));const have=P.items.filter(i=>i.kind==='plant'&&i.pts.length).map(i=>[en(i.pts[0]),spreadOf(i)/2]),c=map.getCenter(),put=P.drawing?back():LEVELS.ungrid;let n=0;
-  d.trees.forEach(t=>{if(have.some(([q,r])=>Math.hypot(q[0]-t.at[0],q[1]-t.at[1])<Math.max(2,r)))return;n++;P.items.push({id:uid('p'),kind:'plant',auto:1,pts:[put(t.at)],name:'',band:t.spread>=4?'tree':t.spread>2?'large':'medium',action:'existing',treePrice:'',spread:t.spread,tall:t.tall,stage:''})});
-  P.sheet.told=`${n} trees found.`+(d.compared?` ${d.compared} levels on the drawing were compared with LiDAR: ${d.check} differ by more than ${P.sheet.check} m.`:'')+(d.off?` The drawing’s levels are ${Math.abs(d.off).toFixed(2)} m ${d.off>0?'above':'below'} sea level heights, so it uses its own datum.`:'');
+  const gone=projects.flatMap(p=>p.gone||[]);
+  d.trees.forEach(t=>{if(gone.some(q=>Math.hypot(q[0]-t.at[0],q[1]-t.at[1])<2.5)||have.some(([q,r])=>Math.hypot(q[0]-t.at[0],q[1]-t.at[1])<Math.max(2,r)))return;n++;P.items.push({id:uid('p'),kind:'plant',auto:1,pts:[put(t.at)],name:'',band:t.tall>=4||t.spread>=4?'tree':t.spread>2?'large':'medium',action:'existing',treePrice:'',spread:t.spread,tall:t.tall,stage:''})});
+  P.sheet.told=`${n} suggested trees to confirm. ${treeNote()}`+(d.compared?` ${d.compared} levels on the drawing were compared with LiDAR: ${d.check} differ by more than ${P.sheet.check} m.`:'')+(d.off?` The drawing’s levels are ${Math.abs(d.off).toFixed(2)} m ${d.off>0?'above':'below'} sea level heights, so it uses its own datum.`:'');
   const id=await addSheet(d);save();busy='';if(!await moveBase(id))throw new Error('the sheet didn’t open');map.fitBounds(L.latLngBounds(P.sheet.pts).pad(.1),{animate:false});toast('Topo sheet ready')}
  catch(x){toast('Not built: '+x.message)}busy='';if(P===p)render()}
 async function saveSheet(kind){try{const d=await compute(false),shapes=[...d.shapes,...liveShapes()],name=(P.name.replace(/[^\w\- ]+/g,'')||'Site')+' topo sheet.'+kind;
-  const b=kind==='dxf'?new Blob([TOPO.toDXF([...shapes,...TOPO.notes(d,labels())])],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,lines:[client(),P.postcode].filter(Boolean),datum:datum(),extra:unsure()});
+  const b=kind==='dxf'?new Blob([TOPO.toDXF([...shapes,...TOPO.notes(d,labels())])],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,lines:[client(),P.postcode].filter(Boolean),datum:datum(),extra:[treeNote(),unsure()].filter(Boolean).join(' ')});
   await give(b,name)}catch(x){toast('Not saved: '+x.message)}}
 // Moves the whole survey between the satellite map and a drawing on the national grid. False if either isn't on the grid.
 async function moveBase(id){const each=f=>{P.items.forEach(i=>i.pts=i.pts.map(p=>f(p)));[P.ffl,P.ask].forEach(o=>o&&['door','at'].forEach(k=>{if(o[k])o[k]=f(o[k])}));if(P.ffl&&P.ffl.shots)P.ffl.shots.forEach(s=>s.p=f(s.p));if(P.sheet)P.sheet.pts=P.sheet.pts.map(p=>f(p))};
@@ -428,13 +440,13 @@ const undo=()=>step(past.undo,past.redo),redo=()=>step(past.redo,past.undo);
 
 // Layers and exports
 function renderLayers(){const tick=(k,t)=>`<label class="lay"><input type="checkbox" data-h="${esc(k)}"${off.has(k)?'':' checked'}>${esc(t)}</label>`,topo=src&&src.layers.CONTOURS&&src.layers['SPOT-LEVELS'];
- $('v-layers').innerHTML=tick('Base',P.drawing?'Drawing':'Satellite picture')+(onGrid()?`<label class="lay"><input type="checkbox" data-h="SAT"${sat?' checked':''}>Satellite underlay</label>`:'')+tick('Existing','Existing plants')+tick('Renovate','Plants to renovate')+tick('Remove','Plants to remove')+tick('Works','Works')+tick('Surfaces','Surfaces')+tick('Names','Plant names')+(P.sheet&&P.sheet.pts.length?tick('Boundary','Boundary'):'')+
+ $('v-layers').innerHTML=tick('Base',P.drawing?'Drawing':'Satellite picture')+(onGrid()?`<label class="lay"><input type="checkbox" data-h="SAT"${sat?' checked':''}>Satellite underlay</label>`:'')+tick('Existing','Existing plants')+tick('Renovate','Plants to renovate')+tick('Remove','Plants to remove')+(P.items.some(raw)?tick('Suggested','Suggested trees'):'')+tick('Works','Works')+tick('Surfaces','Surfaces')+tick('Names','Plant names')+(P.sheet&&P.sheet.pts.length?tick('Boundary','Boundary'):'')+
  (src?'<h3>Drawing layers</h3>'+Object.values(src.layers).filter(l=>l.on).map(l=>tick('L:'+l.name,l.name)).join(''):'')+
  `<h3>Save this plan</h3><div class="row"><button class="btn f" type="button" data-x="pdf">PDF drawing</button><button class="btn f" type="button" data-x="dxf">DXF</button></div><p class="note">Saves the ${design?'design':'survey'} plan, as shown on the map.</p>`}
 const baseOn=()=>{if(tiles)tiles.setOpacity(off.has('Base')?0:1)};
 $('v-layers').onchange=e=>{const k=e.target.dataset.h;if(!k)return;if(k==='SAT')return setSat(e.target.checked);e.target.checked?off.delete(k):off.add(k);LS.set('sv_off',[...off]);if(k==='Base')baseOn();else if(k.startsWith('L:'))tiles.redraw();else paint()};
 $('v-layers').onclick=e=>{if(e.target.dataset.x)savePlan(e.target.dataset.x)};
-const layerOf=i=>i.kind==='plant'?ACTION[i.action]:i.kind==='surface'?'Surfaces':'Works';
+const layerOf=i=>raw(i)?'Suggested':i.kind==='plant'?ACTION[i.action]:i.kind==='surface'?'Surfaces':'Works';
 async function savePlan(kind){const works=liveShapes(true).filter(s=>s.p||s.t);if(!works.length&&!src)return toast(ppm===null&&P.drawing?'This drawing has no scale yet. Set it in Site Pack.':'Nothing is drawn yet');
  try{let d,note='Check all sizes on site before ordering or building.',credit='';
   if(P.sheet&&P.sheet.pts.length>2&&ctx&&ctx.topoSheets){d=await compute(false);d.shapes=d.shapes.filter(s=>!off.has("L:"+s.l));note=credit=undefined}
@@ -446,7 +458,7 @@ async function savePlan(kind){const works=liveShapes(true).filter(s=>s.p||s.t);i
    else if(P.drawing)note+=' The PDF or photo underneath isn’t included.';
    d={shapes,box:b}}
   const name=(P.name.replace(/[^\w\- ]+/g,'')||'Site')+(design?' design plan.':' survey plan.')+kind,shapes=[...d.shapes,...works];
-  await give(kind==='dxf'?new Blob([TOPO.toDXF(shapes)],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,kind:design?'Design plan':'Survey plan',lines:[client(),P.postcode].filter(Boolean),datum:note===undefined?datum():'',note,credit,extra:unsure()}),name)}
+  await give(kind==='dxf'?new Blob([TOPO.toDXF(shapes)],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,kind:design?'Design plan':'Survey plan',lines:[client(),P.postcode].filter(Boolean),datum:note===undefined?datum():'',note,credit,extra:[note===undefined?treeNote():'',unsure()].filter(Boolean).join(' ')}),name)}
  catch(x){toast('Not saved: '+x.message)}}
 async function give(b,name){const f=new File([b],name,{type:b.type});if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]}))try{return await navigator.share({files:[f],title:name})}catch(x){if(x.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
@@ -466,7 +478,7 @@ addEventListener('keydown',e=>{if(!P||$('work').hidden||/INPUT|SELECT|TEXTAREA/.
  else if(k==='escape')go=()=>{$('keys').hidden=true;if(draw)$('cancel').click();else if(sel){sel=null;render()}};
  else if(k==='enter'&&draw&&draw.kind==='shape'&&!(e.target.tagName==='BUTTON'))go=()=>$('finish').click();
  else if(k==='backspace'&&draw&&draw.kind==='shape')go=()=>{if(draw.item.pts.length)$('undo').click()};
- else if(k==='delete'&&!draw&&P.items.some(i=>i.id===sel))go=()=>{P.items=P.items.filter(i=>i.id!==sel);sel=null;save();render()};
+ else if(k==='delete'&&!draw&&P.items.some(i=>i.id===sel))go=()=>{bin(P.items.find(i=>i.id===sel));sel=null;save();render()};
  else if(KEYS[k]&&!e.repeat)go=KEYS[k][1];
  if(go){e.preventDefault();go()}});
 const deskTab=()=>{const on=document.querySelector('#tabs .on');if(desk.matches&&on&&/quote|sched|layers/.test(on.dataset.tab))tab('items');if(map&&P)map.invalidateSize()};desk.addEventListener('change',deskTab);
@@ -504,7 +516,7 @@ $('v-site').onclick=async e=>{
   P.site=[r.result.latitude,r.result.longitude];const z=ctx&&CALC.zoneAt(P.site,ctx.zones);if(z){P.zone=z.id;toast('Zone set to '+z.name);await tryPrices()}save();if(!P.drawing)map.setView(P.site,19);render()}
  if(e.target.id==='delP'){if(Date.now()-arm>3000){arm=Date.now();return toast('Tap Delete survey again to confirm')}P.deleted=true;save();$('back').click()}};
 
-const money=c=>`<p class="total">${c.noPrice?'<span class="need">Needs a price</span>':c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)}</p>${c.noPrice?'<p class="note r"><a href="../pricing/index.html">Set it on the pricing page</a></p>':''}<p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
+const money=c=>`<p class="total">${c.noTree?`<span class="need">${TREE}</span>`:c.noPrice?'<span class="need">Needs a price</span>':c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)}</p>${c.noPrice?'<p class="note r"><a href="../pricing/index.html">Set it on the pricing page</a></p>':''}<p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
 // + Work: 1 shape, 2 work type, 3 item
 const big=(a,t,n='')=>`<button class="item" type="button" ${a}><span><b>${esc(t)}</b>${n?`<br><span class="note">${esc(n)}</span>`:''}</span><b>›</b></button>`;
 function workSteps(i){const back='<button class="btn" type="button" data-do="list">‹ All items</button>';
@@ -514,14 +526,20 @@ function workSteps(i){const back='<button class="btn" type="button" data-do="lis
  if(!fits.length)return back+size+'<p class="need">The price list hasn’t loaded. Sign in with signal, then open this again. Your shape is saved.</p>';
  if(!wtype)return back+size+'<h3>2. Choose the work type</h3>'+types.map(t=>big(`data-type="${esc(t)}"`,t)).join('')+'<div class="row"><button class="btn warn" type="button" data-do="del">Delete shape</button></div>';
  return`<button class="btn" type="button" data-do="types">‹ Work types</button>${size}<h3>3. Choose the item</h3>`+fits.filter(p=>CALC.workType(p)===wtype).map(p=>`<button class="item" type="button" data-code="${esc(p.code)}"><span>${esc(p.name)}</span><b>${!see()?esc(unit(p.unit)):p.price==null?'<span class="need">No price yet</span>':seen(p.price)+'/'+esc(unit(p.unit))}</b></button>`).join('')}
+// Trees found from LiDAR. Nothing happens with them until they're confirmed; "Not there" is remembered for the site.
+const foundList=()=>{const s=P.items.filter(raw);return s.length?`<details><summary>${s.length} suggested tree${s.length>1?'s':''} to confirm</summary><p class="note">Not in the survey, quote or schedule yet. ${treeNote()}</p>${s.map(i=>`<button class="item" type="button" data-id="${esc(i.id)}"><span>Tree, about ${i.tall} m tall</span><b>Suggested</b></button>`).join('')}</details>`:''};
+const foundPanel=i=>`<button class="btn" type="button" data-do="list">‹ All items</button><h3>Suggested – confirm</h3><p>LiDAR found something about <b>${i.tall} m</b> tall here. Is there a tree?</p><button class="btn pri wide" type="button" data-do="there">Confirm, it’s there</button><button class="btn warn wide" type="button" data-do="del">Not there</button><p class="note">${treeNote()}</p>`;
+const bin=i=>{if(i&&raw(i)){const q=en(i.pts[0]);if(q)(P.gone||=[]).push(q.map(Math.round))}P.items=P.items.filter(x=>x!==i)};
 function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
+ if(i&&raw(i)){$('v-items').innerHTML=foundPanel(i);return}
  if(i&&i.kind==='surface'){$('v-items').innerHTML=surfPanel(i);return}
  if(sel==='new'||i&&i.kind==='work'&&!i.code){$('v-items').innerHTML=workSteps(i);return}
- if(!i){$('v-items').innerHTML=surfList()+all().sort((a,b)=>!!a.raw-!!b.raw).map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.amount==null?'To finish':seen(l.amount)}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b>, <b>+ Work</b> or <b>+ Surface</b> on the map.</p>';return}
+ if(!i){$('v-items').innerHTML=surfList()+(all().map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.noTree?TREE:l.amount==null?'To finish':seen(l.amount)}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b>, <b>+ Work</b> or <b>+ Surface</b> on the map.</p>')+foundList();return}
  const c=cost(i);let h='<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(i.kind==='plant')h+='<div class="pname"><div class="f"><label>Plant name<input data-k="name" id="pname" value="'+esc(i.name)+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing to search"></label><div class="drop" id="drop" hidden></div></div><label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-photo></label><label class="btn">Choose file<input type="file" accept="image/*" data-photo></label></div><div id="pres"></div>'+
   pick('band','Size (spread)',Object.entries(CALC.BANDS).map(([k,b])=>opt(k,b.label,i.band)).join(''))+
-  (i.band==='tree'?`<div class="row">${field('spread','Spread (m)',i.spread,N)}${i.action==='existing'||!owner?'':field('treePrice','Removal price, ex VAT (£)',i.treePrice,N)}</div>`:'')+(i.tall?`<p>Tallest thing here: about <b>${i.tall} m</b>. <span class="note">${APPROX}</span></p>`:'')+
+  (isTree(i)?`<div class="row">${i.band==='tree'?field('spread','Spread (m)',i.spread,N):''}${i.action==='existing'||!owner?'':field('treePrice','Tree surgery price to remove, ex VAT (£)',i.treePrice,N)}</div>${i.action==='renovate'&&owner?`<p class="note">Renovating is ${ctx.renovatePct}% of this price.</p>`:''}`:'')+
+  (i.band!=='tree'&&i.tall>=4?`<button class="btn wide" type="button" data-do="under">${i.under?'It’s the tall tree: I’ll enter a price':'It’s a smaller plant, not the tall tree or building'}</button>`:'')+(i.tall?`<p>Tallest thing here: about <b>${i.tall} m</b>. <span class="note">${APPROX}</span></p>`:'')+
   `<div class="seg">${Object.entries(ACTION).map(([k,t])=>`<button class="btn ${i.action===k?'on':''}" type="button" data-act="${k}">${t}</button>`).join('')}</div>`;
  else{const it=prices[i.code]||{measure_type:'',name:'Item '+i.code},m=it.measure_type,vol=m==='volume'||m==='weight',bag=it.code==='88',digs=prices[i.code]&&CALC.digs(it);
   h+=`<h3>${esc(it.name)}</h3><div class="row">`+(m==='length_x_height'?field('height','Height (m)',i.height,N):'')+(vol?field('depthMm','Depth (mm)',i.depthMm,N):'')+
@@ -560,7 +578,9 @@ $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i
  else if(D.do==='levels')tab('levels');
  else if(D.do==='types'){wtype='';renderItems()}
  else if(D.do==='list'){cancelDraw();sel=null;render()}
- else if(D.do==='del'){cancelDraw();P.items=P.items.filter(x=>x!==i);sel=null;save();render()}
+ else if(D.do==='there'){delete i.auto;save();render();$('v-items').querySelector('[data-act]').scrollIntoView({block:'center'})}
+ else if(D.do==='under'){i.under=!i.under;save();render()}
+ else if(D.do==='del'){cancelDraw();bin(i);sel=null;save();render()}
  else if(D.do==='move'){if(i.kind==='plant')delete i.auto,startDraw({kind:'move',item:i},'Tap the new position');else{startDraw({kind:'shape',item:i,before:i.pts},MSG[shape(i)]);i.pts=[];delete i.deck;delete i.wall;render()}}};
 async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toast('Plant ID needs signal and a sign-in');$('pres').textContent='Identifying…';await PLANTS.load(sb);
  try{const im=await createImageBitmap(f),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
@@ -570,7 +590,7 @@ async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toa
 
 // ---------- quote and schedule of works
 const byStage=(lines,row)=>STAGES.map((s,n)=>{const l=lines.filter(x=>x.stage===n);return l.length?row(s,l):''}).join('');
-const schedule=L=>byStage(L.filter(l=>!l.raw),(s,l)=>`<h3>${s}</h3>`+l.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.qty)} ${esc(x.unit)}<br><span class="note">${esc(x.spec)}${x.tall?` About ${x.tall} m tall (approximate).`:''}</span></p>`).join(''));
+const schedule=L=>byStage(L,(s,l)=>`<h3>${s}</h3>`+l.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.qty)} ${esc(x.unit)}<br><span class="note">${esc(x.spec)}${x.tall?` About ${x.tall} m tall (approximate).`:''}</span></p>`).join(''));
 let check=null; // which earlier quote the design is being compared with
 const diff=n=>(n>0?'+':n<0?'−':'')+gbp(Math.abs(n));
 function compareCard(q){const r=issued[check],d=r.data,L=CALC.compare(d.lines,q.lines),z=((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',gone=id=>{const i=id&&P.items.find(x=>x.id===id);return i&&i.kind==='plant'&&i.action==='existing'?'Now being kept':'No longer in the design'};
@@ -582,7 +602,7 @@ function renderQuote(){if(!ctx||!P)return;const q=build(),L=all();$('v-quote').h
  document.querySelector('[data-tab=quote]').hidden=!see();
  $('v-quote').innerHTML=!see()?'':(check!=null&&issued[check]?compareCard(q):'')+byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
  (q.vat?`<p class="note r">Total ex VAT ${gbp(q.subtotal)} · VAT ${gbp(q.vat)}</p>`:'')+`<p class="total">${gbp(q.total)}</p><p class="note r">${q.includesVat||q.vat?'Including VAT':'No VAT'}</p>`+
- (q.missing?`<p class="need">${q.missing} item(s) still need a size or price.</p>`:'')+(unsure()?`<p class="need">${unsure()}</p>`:'')+`<p class="note">${esc(CALC.footer(ctx))}</p>`+
+ (q.missing?`<p class="need">${q.missing} item(s) still need a size or price:</p>`+L.filter(l=>l.amount==null).map(l=>`<button class="item" type="button" data-go="${esc(l.id)}"><span>${esc(l.name)}</span><b class="need">${l.noTree?TREE:'To finish'}</b></button>`).join(''):'')+(unsure()?`<p class="need">${unsure()}</p>`:'')+`<p class="note">${esc(CALC.footer(ctx))}</p>`+
  (check!=null&&issued[check]||!owner?'':issued.length?'<button class="btn pri" id="check" type="button">Final quote: see what changed</button><p class="note">Compares this design with an earlier quote before you issue it.</p>':'<button class="btn pri" id="issue" type="button">Issue quote</button><p class="note">Saves this quote with today’s prices, so later changes never alter it. It isn’t emailed.</p>')+
  issued.map((r,n)=>`<div class="item"><span>${r.data.final?'Final quote':'Quote'}, ${new Date(r.issued_at).toLocaleDateString('en-GB')}<br><b>${gbp(r.data.total)}</b></span><span><button class="btn" type="button" data-q="${n}">Print</button> <button class="btn" type="button" data-pdf="${n}">PDF</button></span></div>`).join('');
  $('v-sched').innerHTML=`<div class="card"><b>Skips to order: ${q.skips.count}</b><br><span class="note">${q.skips.loose} m³ loose, ${esc(P.ground)} ground. ${L.some(l=>l.dug&&!l.covered)?'Some of these rates don’t include disposal, so check the skip cost.':see()?'Not added to the price: disposal is already in the rates.':''}</span></div>`+schedule(L)+'<button class="btn" id="printS" type="button">Print schedule</button>'}
@@ -590,13 +610,13 @@ const client=()=>(customers.find(c=>c.id===P.client)||{}).name||'';
 const print=h=>{$('doc').innerHTML=h;window.print()};
 $('v-sched').onclick=e=>{if(e.target.id==='printS')print(`<h2>Schedule of works</h2><p>${esc(P.name)}<br>${esc(client())}</p><p><b>Skips to order: ${build().skips.count}</b></p>${schedule(all())}`)};
 function printQuote(r){const d=r.data;print(`<h2>${d.final?'Final quote':'Quote'}</h2><p>${esc(d.name)}<br>${esc(d.client)}<br>${new Date(r.issued_at).toLocaleDateString('en-GB')}</p><table>${byStage(d.lines,(s,l)=>`<tr><th colspan="3">${s}</th></tr>`+l.map(x=>`<tr><td><b>${esc(x.name)}</b><br>${esc(x.spec)}</td><td class="n">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':'<br>@ '+gbp(x.rate)}</td><td class="n">${gbp(x.shown)}</td></tr>`).join(''))}</table>${d.vat?`<p class="n">Total ex VAT ${gbp(d.subtotal)}<br>VAT ${gbp(d.vat)}</p>`:''}<h2 class="n">Total ${gbp(d.total)}${d.includesVat?' including VAT':''}</h2>${d.levels?`<p><b>${esc(d.levels)}</b></p>`:''}<p>${esc(d.footer)}</p>`)}
-$('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return printQuote(issued[b.dataset.q]);const pdf=e.target.dataset.pdf;
+$('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return printQuote(issued[b.dataset.q]);const g=e.target.closest('[data-go]');if(g){cancelDraw();sel=g.dataset.go;tab('items');render();$('v-items').scrollTop=0;return}const pdf=e.target.dataset.pdf;
  if(pdf){const r=issued[pdf];return give(await TOPO.quotePDF(r.data,new Date(r.issued_at).toLocaleDateString('en-GB'),STAGES),`${(r.data.name.replace(/[^\w\- ]+/g,'')||'Site')} quote.pdf`).catch(x=>toast('Not saved: '+x.message))}
  if(e.target.id==='noCheck'){check=null;return renderQuote()}
  if(e.target.id==='check'){e.target.disabled=true;try{if(navigator.onLine){ctx=need(await sb.rpc('pricing_context'));await getPrices()}}catch(x){toast('Using the prices already on this device')}check=0;renderQuote();$('v-quote').scrollTop=0;return}
  if(e.target.id!=='issue')return;e.target.disabled=true;const id=P.id;
  try{if(!navigator.onLine)throw new Error('you need signal');ctx=need(await sb.rpc('pricing_context'));await getPrices();const q=build();
-  if(q.missing)throw new Error('some items still need a size or price');if(!q.lines.length)throw new Error('nothing is priced yet');
+  if(all().some(l=>l.noTree))throw new Error('enter the tree surgery price first');if(q.missing)throw new Error('some items still need a size or price');if(!q.lines.length)throw new Error('nothing is priced yet');
   need(await sb.from('issued_quotes').insert({project_id:id,data:{...q,name:P.name,client:client(),type:P.type,footer:CALC.footer(ctx),levels:unsure(),zone:((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',final:issued.length>0}}));check=null;
   issued=need(await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false}));toast('Quote issued')}
  catch(x){toast('Not issued: '+x.message)}renderQuote()};
@@ -606,7 +626,7 @@ $('v-quote').onchange=e=>{if(e.target.id==='checkWith'){check=+e.target.value;re
 // ---------- start
 home();
 sb.auth.getSession().then(({data,error})=>{sess=data.session;signedOut=!sess&&!error;
- if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;if(sess)PLANTS.load(sb);else if(signedOut)PLANTS.forget();LEVELS.start(sess?sb:null);if(sess)load().catch(x=>toast('Not up to date: '+x.message))});
+ if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;if(sess)PLANTS.load(sb);else if(signedOut)PLANTS.forget();LEVELS.start(sess?sb:null);if(sess)load().catch(x=>toast('Not up to date: '+x.message));offline()});
 addEventListener('online',()=>{near.k='';near().catch(()=>{});if(sess)load().catch(()=>{})});
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

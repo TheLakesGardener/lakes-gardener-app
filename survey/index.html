@@ -46,7 +46,7 @@ h3{font-size:16px;margin:16px 0 2px}.total{font-size:24px;font-weight:700;color:
 .dt{position:absolute;z-index:500;top:68px;right:10px;display:none;flex-direction:column;gap:6px}.dt button{border:0;border-radius:10px;background:#fff;color:var(--green);font:600 14px system-ui;min-width:52px;min-height:38px;padding:4px 8px;box-shadow:0 2px 8px #0004;cursor:pointer}.dt button:disabled{color:#9aa69d}.dt [aria-pressed=true]{background:var(--green);color:#fff}
 #keys{position:absolute;z-index:650;top:68px;right:80px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;font-size:14px;max-width:250px}#keys span{display:block;margin-top:5px}#keys kbd{display:inline-block;min-width:26px;margin-right:8px;font:600 12px system-ui;background:#ffffff2b;border-radius:5px;padding:1px 6px;text-align:center}
 .grip{background:#fff;border:3px solid #d000a8;border-radius:50%;cursor:move}.lay{overflow-wrap:anywhere;display:flex;align-items:center;gap:10px;margin:0;min-height:36px;color:var(--ink);font-size:15px;cursor:pointer}.lay input{width:18px;height:18px;margin:0;flex:none}
-#doc{display:none}
+.far .sug{display:none}#doc{display:none}
 @media(min-width:768px){#work{position:relative;grid-template-columns:minmax(0,1fr) minmax(330px,36%)}.dt{display:flex}.hint{right:76px}#work.full{grid-template-columns:minmax(0,1fr)}#work.full .panel{display:none}}
 @media(min-width:1200px){#work{grid-template-columns:330px minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr) minmax(0,36%)}.mapwrap{grid-area:1/2/4/3}.panel{display:contents}.tabs{grid-area:1/1;background:#fff}.view{grid-column:1;grid-row:2;background:#fff;min-height:0}
 #v-layers,#v-quote,#v-sched{display:block}#v-layers{grid-row:3;border-top:2px solid var(--soft)}#v-quote{grid-area:1/3/3/4}#v-sched{grid-area:3/3;border-top:2px solid var(--soft)}#v-quote[hidden]+#v-sched{grid-area:1/3/4/4}
@@ -62,7 +62,7 @@ details{margin-top:12px}summary{cursor:pointer;min-height:44px;display:flex;alig
 <body>
 <header><a href="../hub/index.html" title="All tools">☰</a><h1 id="title">Site Survey</h1><button class="btn" id="back" type="button" hidden>All surveys</button></header>
 <div id="home"><div class="card" id="signin" hidden><p>Sign in to load prices and share surveys with your team.</p><button class="btn pri" id="goMain" type="button">Open the main app to sign in</button></div>
- <button class="btn pri" id="newBtn" type="button">+ New survey</button><button class="btn" id="install" type="button" hidden>Install the app on this device</button><div id="projects" style="margin-top:12px"></div></div>
+ <button class="btn pri" id="newBtn" type="button">+ New survey</button><button class="btn" id="install" type="button" hidden>Install the app on this device</button><button class="btn" id="offline" type="button" hidden></button><div id="projects" style="margin-top:12px"></div></div>
 <div id="work" hidden>
  <div class="mapwrap"><div id="map"></div><div class="hint" id="hint"></div><div id="align" hidden><div id="amap"></div></div>
   <div class="views" id="views" role="group" aria-label="Plan shown"><button type="button" data-view="survey" aria-pressed="true">Survey plan</button><button type="button" data-view="design" aria-pressed="false">Design plan</button></div>

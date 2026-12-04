@@ -42,7 +42,9 @@ window.TOPO = (() => {
       if (peak) { found.push({ at: at(i), tall: Math.round(t[i] * 10) / 10, n: 1 }); mine[i] = found.length }
       else if (best) { mine[i] = mine[best]; found[mine[i] - 1].n++ }
     }
-    return found.filter(f => near(f.at)).slice(0, 300).map(f => ({ at: f.at, tall: f.tall, spread: Math.max(2, Math.min(20, Math.round(2 * Math.sqrt(f.n * 4 / Math.PI) * 2) / 2)) }));
+    // Water comes out perfectly flat in the ground heights; real ground never does. This drops boats and jetties.
+    const water = ([e, n]) => { let lo = 1e9, hi = -1e9; for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) if (x * x + y * y < 5) { const h = LEVELS.ground([e + x, n + y]); if (h != null) { lo = Math.min(lo, h); hi = Math.max(hi, h) } } return hi - lo < .011 && hi >= lo };
+    return found.filter(f => near(f.at) && !water(f.at)).slice(0, 300).map(f => ({ at: f.at, tall: f.tall, spread: Math.max(2, Math.min(20, Math.round(2 * Math.sqrt(f.n * 4 / Math.PI) * 2) / 2)) }));
   }
 
   // Roof heights for a building, above the ground. low = trees close by may have been measured instead.

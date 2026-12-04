@@ -76,6 +76,18 @@ window.LEVELS = (() => {
     return ok;
   }
 
+  // ---------- a whole area kept on the phone for working without signal: heights, buildings and roads
+  const within = ([e, n], r) => { const o = []; for (let E = Math.floor((e - r) / 500) * 500; E < e + r; E += 500) for (let N = Math.floor((n - r) / 500) * 500; N < n + r; N += 500) if (Math.hypot(Math.max(E - e, 0, e - E - 500), Math.max(N - n, 0, n - N - 500)) < r) o.push([E, N]); return o };
+  async function left(p, r) { const have = new Set(await keep('readonly', s => s.getAllKeys())); return within(p, r).filter(q => !have.has(q.join('_'))) }
+  const missing = async (p, r) => (await left(p, r)).length;
+  async function saveArea(p, r, tell) {
+    const c = await caches.open('survey-data'), dirs = new Set(within(p, r + 500).map(q => q.map(v => Math.floor(v / 5000) * 5000).join('_')));
+    for (const k of dirs) for (const d of ['buildings', 'roads']) { const u = `${d}/${k}.json`, f = await fetch(u); if (f.ok) await c.put(u, f); else if (f.status !== 404) throw new Error('the building outlines didn’t load') }
+    const todo = await left(p, r), all = todo.length; let n = 0, bad = 0;
+    const one = async () => { while (todo.length) { const [e, m] = todo.shift(); try { const b = await fetchSquare(e, m); await keep('readwrite', s => s.put(b, e + '_' + m)) } catch (x) { bad++ } tell(++n, all) } };
+    await Promise.all([1, 2, 3, 4, 5].map(one)); return bad;
+  }
+
   // ---------- reading heights
   const cell = (e, n) => { const E = Math.floor(e / 500) * 500, N = Math.floor(n / 500) * 500, s = squares.get(E + '_' + N); return s && [s, Math.floor(e - E), 499 - Math.floor(n - N)] };
   const metre = (e, n) => { const c = cell(e, n), v = c ? c[0].g[c[2] * 500 + c[1]] : -32768; return v === -32768 ? NaN : v * .05 };
@@ -166,5 +178,5 @@ window.LEVELS = (() => {
     });
     return at;
   }
-  return { grid, backFrom, load, ground, above, contours, topo, readTopo, isGrid, buildings, roads, inside, top, ungrid, outside, start: client => { sb = client } };
+  return { missing, saveArea, grid, backFrom, load, ground, above, contours, topo, readTopo, isGrid, buildings, roads, inside, top, ungrid, outside, start: client => { sb = client } };
 })();
