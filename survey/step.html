@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Door step height – The Lakes Gardener</title>
+<link rel="icon" href="../icon-192.png">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:18px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1b241e;background:#f5f7f4}
+main{max-width:480px;margin:0 auto;padding:20px 16px 32px}h1{font-size:24px;line-height:1.2;margin:0 0 8px}p{margin:8px 0}svg{width:100%;height:auto;display:block;margin:12px 0;background:#fff;border-radius:14px}
+label{display:block;font-weight:600;margin-top:16px}.r{display:flex;gap:8px;margin-top:6px}input{flex:1;min-width:0;font:700 32px system-ui;text-align:center;padding:12px;border:2px solid #2e5e3e;border-radius:12px;background:#fff}
+.u{display:flex;border-radius:12px;background:#e8efe9;padding:4px}.u button{border:0;background:none;border-radius:9px;padding:0 14px;font:600 17px system-ui;color:#2e5e3e;min-height:52px}.u [aria-pressed=true]{background:#2e5e3e;color:#fff}
+#send{width:100%;min-height:60px;margin-top:14px;border:0;border-radius:12px;background:#2e5e3e;color:#fff;font:700 20px system-ui}#send:disabled{opacity:.6}.err{color:#b3541e;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+ <div id="ask" hidden>
+  <p>The Lakes Gardener</p><h1>How high is your door step?</h1>
+  <p>Please measure from the ground outside straight up to the top of the step you walk in on.</p>
+  <svg viewBox="0 0 360 230" role="img" aria-label="A door with a step. The measurement runs from the ground up to the top of the step, at the bottom of the door.">
+   <rect x="170" width="190" height="150" fill="#d9cfc0"/><rect x="205" y="18" width="84" height="132" rx="3" fill="#2e5e3e"/><circle cx="276" cy="90" r="5" fill="#ffd54a"/>
+   <rect x="170" y="150" width="190" height="52" fill="#a9a195"/><rect y="202" width="360" height="28" fill="#7fae7a"/><path d="M170 150H360" stroke="#1b241e" stroke-width="3"/>
+   <g stroke="#c8320f" stroke-width="5" fill="none"><path d="M138 154V198"/><path d="M128 164l10-11 10 11M128 188l10 11 10-11"/><path d="M110 150h60M110 202h60" stroke-width="2" stroke-dasharray="5 4"/></g>
+   <text x="8" y="172" font-family="system-ui" font-size="18" font-weight="700" fill="#c8320f">Measure</text><text x="8" y="193" font-family="system-ui" font-size="18" font-weight="700" fill="#c8320f">this height</text>
+  </svg>
+  <label for="n">Height</label>
+  <div class="r"><input id="n" type="number" inputmode="decimal" step="any" min="0"><div class="u" id="u"><button type="button" data-u="10" aria-pressed="true">cm</button><button type="button" data-u="25.4" aria-pressed="false">inches</button></div></div>
+  <p class="err" id="err" role="alert"></p>
+  <button id="send" type="button">Send</button>
+ </div>
+ <h1 id="msg" role="status">One moment…</h1>
+</main>
+<script>
+const $=id=>document.getElementById(id),t=new URLSearchParams(location.search).get('t'),say=m=>{$('ask').hidden=true;$('msg').textContent=m;$('msg').hidden=false};
+const call=async(fn,b)=>{const r=await fetch('https://vrhxjbureynpkrohbnww.supabase.co/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:'sb_publishable_1GrmYyopoMB1bNIldUpI4w_wKQfw0_z','Content-Type':'application/json'},body:JSON.stringify({p_token:t,...b})});if(!r.ok)throw r.status;return r.json()};
+let by=10;
+$('u').onclick=e=>{if(!e.target.dataset.u)return;by=+e.target.dataset.u;$('u').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===e.target))};
+$('send').onclick=async()=>{const v=$('n').value,mm=Math.round(v*by);$('err').textContent='';
+ if(v===''||!(mm>=0))return $('err').textContent='Please type the height first.';if(mm>3000)return $('err').textContent='That’s over 3 metres. Please check the number.';
+ $('send').disabled=true;try{say(await call('step_answer',{p_mm:mm})?'Thank you, that’s all we need.':'This link has already been used. Thank you.')}catch(x){$('err').textContent='That didn’t send. Please check your signal and try again.'}$('send').disabled=false};
+call('step_open').then(ok=>{if(!ok)return say('This link has already been used or has run out.');$('msg').hidden=true;$('ask').hidden=false}).catch(x=>say(typeof x==='number'?'This link isn’t right. Please check it and try again.':'No signal. Please open the link again in a moment.'));
+</script>
+</body>
+</html>

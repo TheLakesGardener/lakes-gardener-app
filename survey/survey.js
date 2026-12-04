@@ -51,7 +51,7 @@ $('newBtn').onclick=()=>{P={id:uid('sv'),name:'New survey',client:'',type:'resid
 $('back').onclick=()=>{cancelDraw();P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
 async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
- tab('site');PLANTS.load();await base();plan(false);await tryPrices();render();
+ tab('site');PLANTS.load();await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
  if(sess&&owner&&navigator.onLine){const r=await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false});if(!r.error&&P&&P.id===id){issued=r.data;renderQuote()}}}
 
 // ---------- map or drawing underneath (drawings come from Site Pack's storage on this device, read only)
@@ -65,15 +65,15 @@ async function picture(r){
  // edits made in Site Pack
  g.strokeStyle=g.fillStyle='#d62f2f';g.lineWidth=2.5/k;((r.marks||{}).cad||[]).forEach(o=>{if(o.t==='text'){g.font=`600 ${o.h}px Arial`;g.fillText(o.text,o.pts[0][0],o.pts[0][1]);return}
   g.beginPath();o.pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));if(o.t==='cloud')g.closePath();g.stroke()});
- return {url:c.toDataURL('image/png'),w,h}}
-async function base(){if(map)map.remove();ppm=null;$('hint').textContent='';
- sheets=(await kv('sheets'))||[];const rev=sheets.flatMap(s=>s.revs).find(r=>r.id===P.drawing),d=rev&&await picture(rev);
+ return {url:c.toDataURL('image/png'),w,h,doc:v&&{minX:v.minX,maxY:v.maxY,unitM:v.unitM,topo:LEVELS.readTopo(v)}}}
+async function base(){if(map)map.remove();ppm=doc=fd=null;walls=[];lv=false;renderLevels.change=false;near.k='';$('hint').textContent='';
+ sheets=(await kv('sheets'))||[];const rev=sheets.flatMap(s=>s.revs).find(r=>r.id===P.drawing),d=rev&&await picture(rev);if(d)doc=d.doc;
  if(P.drawing){map=L.map('map',{crs:L.CRS.Simple,minZoom:-14,maxZoom:8,zoomSnap:.25,attributionControl:false});
   if(d){const b=[[-d.h,0],[0,d.w]];L.imageOverlay(d.url,b).addTo(map);map.fitBounds(b);ppm=rev.ppm;if(!ppm)$('hint').textContent='This drawing has no scale. Set it in Site Pack (Scale), then come back.'}
   else{map.setView([0,0],0);$('hint').textContent='This drawing isn’t on this device yet. Open it once in Site Pack, then come back.'}}
  else{map=L.map('map').setView(P.site||[54.38,-2.91],P.site?19:13);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   const pts=P.items.flatMap(i=>i.pts);if(pts.length)map.fitBounds(L.latLngBounds(pts),{maxZoom:20,padding:[40,40]})}
- group=L.layerGroup().addTo(map);map.on('click',tapMap)}
+ group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);baseHint=$('hint').textContent;levels();map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()})}
 
 // ---------- measuring (metres)
 const flat=pts=>{if(P.drawing)return ppm?pts.map(p=>[p[1]/ppm,p[0]/ppm]):null;const R=6371008.8,r=Math.PI/180,c=Math.cos(pts[0][0]*r);return pts.map(p=>[R*p[1]*r*c,R*p[0]*r])};
@@ -94,7 +94,7 @@ function cost(i){const own=STAGES.indexOf(i.stage);
  const amount=step?CALC.steps(it,{treadArea:qty,riserMm:i.riserMm||170,width:i.width,risers:i.risers}):CALC.p2(qty*it.price);
  const digs=CALC.digs(it),dug=!digs?0:it.measure_type==='volume'?qty:it.measure_type==='area'?qty*(+i.digMm||0)/1000:+i.digM3||0;
  return{stage:own<0?STAGE_OF[it.category]??2:own,name:it.name,qty:CALC.p2(qty),unit:unit(it.unit),price:step?null:it.price,amount:qty>0&&!(see()&&it.price==null)?amount:null,noPrice:see()&&it.price==null,dug,spec:it.specification,digs,covered:it.includes_skip_disposal}}
-const all=()=>P.items.map(i=>({id:i.id,...cost(i)}));
+const all=()=>P.items.flatMap(i=>[{id:i.id,tall:i.tall,...cost(i)},...(rail(i)?[{id:i.id,...railCost(i)}]:[])]); // high decks bring their handrail
 const vat=()=>P.type==='residential'&&ctx.vatRegistered?1+ctx.vatPct/100:1;
 const seen=a=>see()?gbp(CALC.p2(a*vat())):'';
 function build(){const L=all(),out=L.filter(l=>l.amount);const z=ctx.zones.find(x=>x.id===P.zone);
@@ -118,8 +118,9 @@ $('undo').onclick=()=>{draw.item.pts.pop();save();render()};
 function plan(d){design=d;document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.view==='design')===d));paint()}
 $('views').onclick=e=>{if(e.target.dataset.view)plan(e.target.dataset.view==='design')};
 let lastTap=null;
-function tapMap(e){if(!draw)return;const p=[e.latlng.lat,e.latlng.lng],t=Date.now();
+function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);return}const t=Date.now();
  const twice=lastTap&&t-lastTap.t<400&&e.containerPoint.distanceTo(lastTap.p)<12;lastTap={t,p:e.containerPoint};if(twice)return; // a double tap counts once
+ if(draw.kind==='at'){const go=draw.go;stopDraw();return go(p)}
  if(draw.kind==='shape'){draw.item.pts.push(p);save();return render()}
  let i=draw.item;if(draw.kind==='plant'){i={id:uid('p'),kind:'plant',pts:[p],name:'',band:'medium',action:'existing',treePrice:'',spread:5,stage:''};P.items.push(i)}else i.pts=[p];
  stopDraw();sel=i.id;tab('items');save();render();
@@ -132,8 +133,129 @@ function paint(){if(!group||!P)return;group.clearLayers();
    s=L.featureGroup([L.circle(i.pts[0],{...o,radius:spreadOf(i)/2*(P.drawing?ppm||1:1)*shrink,dashArray:i.action==='remove'?'6 5':null,fillOpacity:on?.5:.2}),L.circleMarker(i.pts[0],{...o,radius:2,fillOpacity:1})]);
    const t=design||i.action==='existing'?i.name:ACTION[i.action]+(i.name?': '+i.name:'');if(t)s.getLayers()[0].bindTooltip(esc(t),{permanent:true,direction:'bottom',className:'plabel'})}
   else{const k=shape(i),o={color:'#1769aa',weight:on?5:3,fillOpacity:.2},dots=()=>i.pts.map(p=>L.circleMarker(p,{...o,radius:6}));
-   s=L.featureGroup(k==='point'?dots():[k==='line'?L.polyline(i.pts,o):L.polygon(i.pts,o),...(draw&&draw.item===i?dots():[])])}
-  s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group)})}
+   s=L.featureGroup(k==='point'?dots():[k==='line'?L.polyline(i.pts,o):L.polygon(i.pts,o),...(draw&&draw.item===i?dots():[]),...(on&&i.deck&&!(draw&&draw.item===i)?corners(i):[])])}
+  s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group)});
+ if(draw&&draw.kind==='at'&&walls.length){const c=map.getCenter(),o=back([c.lat,c.lng]);walls.forEach(b=>L.polygon(b.map(o),{color:'#fff',weight:2,dashArray:'5 4',fill:false,interactive:false}).addTo(group))}
+ const spot=(p,t,c)=>L.marker(p,{icon:icon(t,c),interactive:false}).addTo(group);if(fd&&fd.door)spot(fd.door,'0.00','door');if(fd&&fd.shots)fd.shots.forEach((x,n)=>spot(x.p,n+1,''))}
+
+// ---------- site levels: heights from the EA's LiDAR (or a topo survey), shown from the finished floor level (0.00)
+let lv=false,fd=null,doc=null,walls=[],found=null,lgroup,baseHint='';
+const HOW={est:['Estimated','Tap the back door on the map'],steps:['Steps','Count the steps up to the door, from photos or Street View'],client:['Client measured','Send the client a link with a picture'],drawn:['From drawings','Type the floor level from a planning drawing'],meas:['Measured','Measure from the ground up to the door step'],laser:['Laser-calibrated','The most accurate without a topo survey'],topo:['Topo','Use the spot levels on a DWG or DXF in Site Pack']};
+const UNSURE=['est','steps','client'],unsure=()=>P.ffl&&UNSURE.includes(P.ffl.how)?'Levels to be confirmed on site':'';
+const APPROX='Approximate – EA LiDAR, confirm on site. © Environment Agency',source=()=>P.ffl&&P.ffl.how==='topo'?'Levels from the topo survey.':APPROX;
+const m2=v=>{v=Math.round(v*100)/100;return(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+' m'},lim=k=>ctx&&ctx[k]!=null?+ctx[k]:{planningMm:300,guardingMm:600}[k];
+// map position to grid metres, and back
+const en=p=>!P.drawing?LEVELS.grid(p):doc?[(p[1]+doc.minX)*doc.unitM,(doc.maxY+p[0])*doc.unitM]:null;
+const back=at=>P.drawing?([e,n])=>[n/doc.unitM-doc.maxY,e/doc.unitM-doc.minX]:LEVELS.backFrom(at);
+const height=(q,f)=>!q?null:f&&f.how==='topo'?LEVELS.topo(f.spots,q):LEVELS.isGrid(q)?LEVELS.ground(q):null,ground=(p,f=P.ffl)=>height(en(p),f);
+// Where the floor is, on the same scale as the ground heights. null = something still needed
+function levelOf(f){
+ if(f.how==='drawn'||f.how==='topo')return f.value===''||f.value==null?null:+f.value;
+ if(f.how==='laser'){if(f.zero==='')return null;const d=f.shots.filter(s=>s.v!=='').map(s=>[s,ground(s.p,f)]).filter(x=>x[1]!=null).map(([s,g])=>[s,g+(s.v-f.zero)/1000]);if(d.length<3)return null;
+  const l=d.reduce((a,x)=>a+x[1],0)/d.length;f.err=Math.max(...d.map(([s,v])=>Math.abs(s.off=v-l)));return l}
+ if(!f.at)return null;const g=ground(f.at,f),up=f.how==='steps'?f.steps*f.stepMm:f.up===''?NaN:+f.up*(f.side==='below'?-1:1);return g==null||isNaN(up)?null:g+up/1000}
+
+// Fetches heights around the survey and keeps them on the phone
+async function near(){if(!P)return;const id=P.id,q=[P.drawing?null:P.site,P.ffl&&P.ffl.at,P.ask&&P.ask.at,...P.items.flatMap(i=>i.pts)].filter(Boolean).map(en).filter(LEVELS.isGrid),k=id+[...new Set(q.map(p=>p.map(v=>Math.round(v/100))+''))];
+ if(!q.length||k===near.k)return;near.k=k;await LEVELS.load(q);if(!P||P.id!==id)return;answered();const a=document.activeElement;a&&a.closest('.panel')&&/INPUT|SELECT/.test(a.tagName)?light():render()}
+// Plant heights, and how high each deck stands. Kept in the survey, so they show on phones without the heights too.
+function heights(){if(!P)return;let was=0;const put=(i,k,v)=>{if(JSON.stringify(i[k])!==JSON.stringify(v)){i[k]=v;was=1}};
+ P.items.forEach(i=>{if(!i.pts.length||draw&&draw.item===i)return;
+  if(i.kind==='plant'){const q=en(i.pts[0]),t=LEVELS.isGrid(q)?LEVELS.above(q,Math.max(1,spreadOf(i)/2)):null;if(t!=null)put(i,'tall',Math.round(t*10)/10);return}
+  if(i.deckMm===''||i.deckMm==null||!P.ffl){if(i.deck){delete i.deck;was=1}return}
+  const top=P.ffl.level+(i.deckSide==='above'?1:-1)*i.deckMm/1000;let high=-1e9,ok=true;
+  const edges=i.pts.map((a,n)=>{const b=i.pts[(n+1)%i.pts.length],l=len([a,b]),c=Math.max(1,Math.ceil(l*2));let m=-1e9;
+   for(let s=0;s<=c;s++){const g=ground([a[0]+(b[0]-a[0])*s/c,a[1]+(b[1]-a[1])*s/c]);if(g==null){ok=false;break}high=Math.max(high,g);m=Math.max(m,top-g)}return[CALC.p2(l),Math.round(m*1000)/1000]});
+  if(ok)put(i,'deck',{at:i.pts.map(p=>Math.round((top-ground(p))*1000)/1000),edges,max:Math.max(...edges.map(e=>e[1])),plan:Math.round((top-high)*1000)/1000})});
+ if(was)save()}
+const isDeck=i=>i.kind==='work'&&prices[i.code]&&shape(i)==='area'&&CALC.workType(prices[i.code])==='Hard surfaces';
+// Edges higher than the guarding limit get the handrail, unless they're against a wall
+const guarded=(i,n)=>i.deck.edges[n][1]*1000>lim('guardingMm'),rail=i=>i.deck?CALC.p2(i.deck.edges.reduce((s,e,n)=>s+(guarded(i,n)&&!(i.wall||[]).includes(n)?e[0]:0),0)):0;
+const railCost=i=>cost({kind:'work',code:'19',shape:'line',pts:[],amount:rail(i),stage:i.stage});
+const abc=n=>String.fromCharCode(65+n%26)+(n>25?Math.floor(n/26):'');
+function deckInfo(i){const d=i.deck,it=prices[i.code];if(i.deckMm===''||i.deckMm==null)return'';if(!d)return'<p class="need">The ground heights here haven’t loaded. They need signal once.</p>';
+ const g=lim('guardingMm'),p=lim('planningMm'),over=d.edges.map((e,n)=>n).filter(n=>guarded(i,n)),c=rail(i)&&railCost(i);
+ return`<p>Above the ground: ${d.at.map((h,n)=>`<b>${abc(n)}</b>&nbsp;${h.toFixed(2)}&nbsp;m`).join(', ')}. Highest ${d.max.toFixed(2)} m.${Math.min(...d.at)<0?' A minus means the ground is higher than the deck there.':''}</p>`+
+ (over.length?`<p class="need">Over ${g} mm: guarding required (Approved Document K). ${c?`Handrail and spindles added: ${rail(i)} m${see()&&c.amount?', '+seen(c.amount):''}`:'No open edges, so no handrail added'}.</p>`+over.map(n=>`<button class="item" type="button" data-wall="${n}"><span>Edge ${abc(n)} to ${abc((n+1)%i.pts.length)}<br><span class="note">${d.edges[n][0]} m long, up to ${d.edges[n][1].toFixed(2)} m high</span></span><b>${(i.wall||[]).includes(n)?'Against a wall':'Handrail'} ⇄</b></button>`).join(''):'')+
+ (d.max*1000>p?`<p class="need">Over ${p} mm: planning permission may be needed.</p><p class="note">Planning measures from the highest ground next to the deck. There it stands ${d.plan.toFixed(2)} m high. National Parks have extra limits, including at the side of a house, so check with the planning authority.</p>`:'')+
+ (d.max>.6&&it&&/max\D{0,3}600/i.test(it.name+' '+it.specification)?'<p class="need">This decking rate only covers decks up to 600 mm high.</p>':'')+
+ `<p class="note">${source()}</p>`}
+
+// ---------- levels on the map
+const icon=(t,c,at=[0,0])=>L.divIcon({className:'spot '+c,html:`<span>${t}</span>`,iconSize:[0,0],iconAnchor:at});
+// Corner labels sit just outside the shape
+const corners=i=>{const q=i.pts.map(p=>map.project(p)),c=L.bounds(q).getCenter();return i.pts.map((p,n)=>L.marker(p,{icon:icon(abc(n)+' '+i.deck.at[n].toFixed(2),'',[q[n].x<c.x?26:-26,q[n].y<c.y?12:-12]),interactive:false}))};
+async function showLevels(){if(!map||!lgroup)return;const m=map;$('lvBtn').setAttribute('aria-pressed',lv);if(!lv){lgroup.clearLayers();$('hint').textContent=baseHint;return}
+ const b=m.getBounds(),c=b.getCenter(),sw=en([b.getSouth(),b.getWest()]),ne=en([b.getNorth(),b.getEast()]),topo=P.ffl&&P.ffl.how==='topo';
+ const say=t=>{lgroup.clearLayers();$('hint').textContent=t};
+ if(!sw||!topo&&!LEVELS.isGrid(sw))return say('This drawing isn’t on the national grid, so it has no levels. Use the satellite map, or set the floor level from Topo.');
+ if(Math.max(ne[0]-sw[0],ne[1]-sw[1])>900)return say('Zoom in to see the levels');
+ if(!topo){$('hint').textContent='Loading levels…';const ok=await LEVELS.load([sw,ne,[sw[0],ne[1]],[ne[0],sw[1]]],5);if(m!==map||!lv)return;if(!ok&&height([(sw[0]+ne[0])/2,(sw[1]+ne[1])/2])==null)return say(navigator.onLine?'The heights didn’t load. Move the map to try again.':'No heights saved for this spot. They need signal once.')}
+ const z=q=>height(q,P.ffl),zero=P.ffl?P.ffl.level:0,k=LEVELS.contours(sw,ne,z,zero,topo?50:140),out=back([c.lat,c.lng]),o={color:P.drawing?'#a34700':'#ffd54a',pane:'lv',interactive:false},lines=l=>l.map(s=>s.map(out));
+ lgroup.clearLayers();L.polyline(lines(k.lines),{...o,weight:1,opacity:.8}).addTo(lgroup);L.polyline(lines(k.bold),{...o,weight:2.5}).addTo(lgroup);
+ const s=m.getSize(),nx=Math.max(3,Math.round(s.x/110)),ny=Math.max(3,Math.round(s.y/90));
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){const p=m.containerPointToLatLng([s.x*(i+.5)/nx,s.y*(j+.5)/ny]),h=ground([p.lat,p.lng]);if(h!=null)L.marker(p,{icon:icon(P.ffl?m2(h-zero):h.toFixed(1),''),pane:'lv',interactive:false}).addTo(lgroup)}
+ if(P.ffl&&P.ffl.door)L.marker(P.ffl.door,{icon:icon('0.00','door'),pane:'lv',interactive:false}).addTo(lgroup);
+ $('hint').textContent=`${source().replace(/\.$/,'')}. Metres from ${P.ffl?'floor':'sea'} level, lines every ${k.every} m.`}
+const levels=()=>{clearTimeout(levels.t);levels.t=setTimeout(()=>showLevels().catch(()=>{}),150)};
+$('lvBtn').onclick=()=>{lv=!lv;levels()};
+function probe(p){const h=ground(p);L.popup({closeButton:false}).setLatLng(p).setContent(h==null?'No height here':P.ffl?`<b>${m2(h-P.ffl.level)}</b> from floor level`:`<b>${h.toFixed(2)} m</b> above sea level`).openOn(map)}
+
+// ---------- setting the floor level
+const told=(f,l)=>l==null?'':`<p class="total">Floor = 0.00</p><p class="note r">${l.toFixed(2)} m ${f.how==='topo'?'on the survey':'above sea level'}</p>`;
+const err=f=>`<p>The worst reading is ${Math.round(f.err*1000)} mm off the corrected levels.</p>${f.err>.15?'<p class="need">That’s a lot. Check the readings and where each spot is on the map.</p>':''}`,way=k=>big(`data-how="${k}"`,HOW[k][0],HOW[k][1]);
+function renderLevels(){const v=$('v-levels'),f=fd,F=P.ffl;
+ if(!f&&F&&!renderLevels.change){v.innerHTML=`<div class="card"><b>${HOW[F.how][0]}</b>${told(F,F.level)}${F.how==='laser'?err(F):''}${unsure()?`<p class="need">${unsure()}. A laser reading on the visit will firm it up.</p>`:''}</div>
+  <button class="btn pri wide" type="button" data-l="edit">Edit this level</button><button class="btn wide" type="button" data-l="change">Set it another way</button>${asked()}<p class="note">${source()}</p>`;return}
+ if(!f){v.innerHTML=(F?'<button class="btn" type="button" data-l="keep">‹ Keep the level I have</button>':'')+'<p>Set the house’s finished floor level as 0.00. Every height is then measured from it.</p><h3>Before you visit</h3>'+['est','steps','client','drawn'].map(way).join('')+'<h3>On site</h3>'+['meas','laser'].map(way).join('')+'<h3>With a topographic survey</h3>'+way('topo')+asked()+`<p class="note">${source()}</p>`;return}
+ const door=t=>`<button class="btn ${f.door?'':'pri'} wide" type="button" data-l="door">${f.door?'Marked on the map ✓ Tap to move it':t}</button>`,fl=(k,l)=>field(k,l,f[k],N);
+ let h='<button class="btn" type="button" data-l="back">‹ Other ways</button>'+`<h3>${HOW[f.how][0]}</h3>`;
+ if(f.how==='est')h+=door('Tap the back door on the map')+fl('up','Floor above the ground outside (mm)');
+ if(f.how==='steps')h+=door('Tap the door on the map')+`<p>Steps up to the door</p><div class="stepper"><button class="btn" type="button" data-l="less" aria-label="One step fewer">−</button><b id="nsteps">${f.steps}</b><button class="btn" type="button" data-l="more" aria-label="One step more">+</button></div>`+fl('stepMm','Height of each step (mm)')+streetView();
+ if(f.how==='meas')h+=door('Tap the door on the map')+fl('up','Floor to the ground outside (mm)')+pick('side','The floor is',opt('above','Higher than the ground',f.side)+opt('below','Lower than the ground',f.side));
+ if(f.how==='drawn')h+=fl('value','Finished floor level on the drawing (m)')+'<p class="note">Look for “FFL” on the planning drawing, such as FFL 104.50. It needs to be in metres above sea level (AOD).</p>';
+ if(f.how==='topo')h+=found===null?'<p>Looking for spot levels…</p>':!found?'<p class="need">No spot levels found here.</p><p class="note">Load the topographic survey (DWG or DXF) in <a href="../site-pack/index.html">Site Pack</a>, then come back. To use it on the satellite map, it needs to be on the national grid. Otherwise choose the drawing under Site, Survey on.</p>':`<p>${f.spots.length} spot levels found in ${esc(found.name)}.</p>`+fl('value','Finished floor level on that survey (m)');
+ if(f.how==='laser')h+='<p>Set up the laser, then read the staff at the floor and at 3 to 5 spots on the ground. A bigger reading means lower ground.</p>'+door('Tap the 0.00 point on the map')+fl('zero','Staff reading at 0.00 (mm)')+f.shots.map((s,n)=>`<div class="row"><div class="f"><label>Spot ${n+1}: staff reading (mm)<input data-shot="${n}" value="${esc(s.v)}" ${N}></label></div><button class="btn warn" type="button" data-unshot="${n}">Remove</button></div><p class="note" data-off="${n}"></p>`).join('')+(f.shots.length<5?`<button class="btn ${f.door?'pri':''} wide" type="button" data-l="shot">+ Tap a spot on the map</button>`:'');
+ if(f.how==='client')h+=door('Tap the door on the map')+(f.door&&!(P.ask&&P.ask.mm==null)?'<button class="btn pri wide" type="button" data-l="ask">Make the link</button>':'')+'<p class="note">The client sees a picture and types one number. You send the link yourself.</p>'+asked()+(f.door?fl('up','Or type what they told you (mm)'):'');
+ v.innerHTML=h+(f.how==='client'&&!f.door||f.how==='topo'&&!found?'':'<div id="lres"></div><button class="btn pri wide" type="button" data-l="save" id="lsave">Save floor level</button>');result()}
+const streetView=()=>{const p=fd.door||P.site;return p&&!P.drawing?`<a class="btn wide" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p[0].toFixed(5)},${p[1].toFixed(5)}">Open Street View</a>`:''};
+function result(){if(!fd||!$('lres'))return;const l=levelOf(fd);let h=told(fd,l);
+ if(l==null&&(fd.at&&fd.how!=='laser'&&ground(fd.at,fd)==null||fd.shots&&fd.shots.some(s=>ground(s.p,fd)==null)))h='<p class="need">The ground heights here haven’t loaded. They need signal once.</p>';
+ if(l!=null&&fd.how==='laser'){h+=err(fd);fd.shots.forEach((s,n)=>{const e=document.querySelector(`[data-off="${n}"]`);if(e)e.textContent=s.off==null||s.v===''?'':`${Math.round(Math.abs(s.off)*1000)} mm off`})}
+ if(l!=null&&fd.how==='drawn'){const c=map.getCenter(),g=ground(P.drawing||!P.site?[c.lat,c.lng]:P.site,fd);if(g!=null&&Math.abs(l-g)>10)h+=`<p class="need">The ground here is about ${g.toFixed(0)} m above sea level. This drawing may use its own levels, so check before relying on it.</p>`}
+ $('lres').innerHTML=h;$('lsave').disabled=l==null}
+// The client's answer
+const link=()=>(window.Capacitor?'https://thelakesgardener.github.io/lakes-gardener-app/survey/':new URL('./',location.href).href)+'step.html?t='+P.ask.token;
+function asked(){const a=P.ask;if(!a)return'';if(a.mm!=null)return`<div class="card">The client measured <b>${a.mm} mm</b> from the ground up to the door step.</div>`;
+ const e=encodeURIComponent('Hello, could you measure the height of your door step for me? It only takes a minute: '+link());
+ return`<div class="card"><b>Link for the client</b><div class="seg"><a class="btn" href="sms:?&body=${e}">Text</a><a class="btn" href="mailto:?subject=${encodeURIComponent('One quick measurement')}&body=${e}">Email</a><button class="btn" type="button" data-l="copy">Copy</button></div><p class="note">Their answer is filled in here next time you open this survey with signal.</p><button class="btn wide" type="button" data-l="check">Check for an answer</button></div>`}
+async function checkAsk(){const p=P,a=p&&p.ask;if(!a||a.done||!sess||!navigator.onLine)return;
+ if(a.mm==null){const r=need(await sb.from('step_requests').select('mm').eq('token',a.token).maybeSingle());if(!r||r.mm==null)return false;a.mm=r.mm;save()}
+ if(P===p){fd=null;answered();render()}return true}
+function answered(){const a=P.ask;if(!a||a.mm==null||a.done)return;if(P.ffl&&!UNSURE.includes(P.ffl.how)){a.done=1;return save()} // never replaces something more accurate
+ const f={how:'client',door:a.door,at:a.at,up:a.mm,side:'above'},l=levelOf(f);if(l==null)return;P.ffl={...f,level:l};a.done=1;save();levels();toast(`The client measured ${a.mm} mm. Floor level set.`)}
+async function findTopo(){const c=map.getCenter(),at=en([c.lat,c.lng]);let best=null;
+ if(P.drawing){if(doc&&doc.topo.spots.length)best={...doc.topo,name:'this drawing'}}
+ else for(const s of sheets){const r=s.revs[s.revs.length-1];if(r.kind!=='dwg'&&r.kind!=='dxf')continue;const v=await kv('vec_'+r.id),t=v&&LEVELS.readTopo(v);if(!t)continue;const n=t.spots.filter(p=>LEVELS.isGrid(p)&&Math.hypot(p[0]-at[0],p[1]-at[1])<200);if(n.length>4&&(!best||n.length>best.spots.length))best={floor:t.floor,spots:n,name:`${s.name} (Rev ${r.rev})`}}
+ if(best){const d=a=>Math.hypot(a[0]-at[0],a[1]-at[1]);best.spots=best.spots.sort((a,b)=>d(a)-d(b)).slice(0,1500).map(s=>s.map(x=>Math.round(x*1000)/1000))}return best||false}
+async function tapDoor(){const f=fd;startDraw({kind:'at',go:p=>{f.door=p;const q=en(p);f.at=LEVELS.isGrid(q)&&f.how!=='laser'?back(p)(LEVELS.outside(walls,q)):p;tab('levels');render();const a=en(f.at);if(LEVELS.isGrid(a))LEVELS.load([a]).then(result)}},f.how==='laser'?'Tap the 0.00 point':f.how==='est'?'Tap the back door':'Tap the door');
+ const c=map.getCenter(),q=en([c.lat,c.lng]);if(LEVELS.isGrid(q)){walls=await LEVELS.buildings(q);paint()}}
+$('v-levels').oninput=e=>{const D=e.target.dataset;if(!fd)return;if(D.shot!=null)fd.shots[D.shot].v=e.target.value;else if(D.k)fd[D.k]=e.target.value;result()};
+$('v-levels').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset,l=D.l,f=fd;
+ if(D.how){cancelDraw();found=null;const F=P.ffl||{},a=P.ask||{};fd={how:D.how,up:D.how==='est'?150:'',side:'above',steps:1,stepMm:170,value:''};if(D.how==='laser')Object.assign(fd,{zero:'',shots:[]});else if(D.how!=='topo'&&F.how!=='topo')Object.assign(fd,{door:F.door||a.door,at:F.how==='laser'?null:F.at||a.at});if(!fd.at)delete fd.door;
+  renderLevels();$('v-levels').scrollTop=0;if(D.how==='topo'){const t=await findTopo();found=t;if(fd&&fd.how==='topo'){if(t){fd.spots=t.spots;fd.value=t.floor??''}renderLevels()}}else if(!fd.door&&D.how!=='drawn')tapDoor()}
+ else if(D.unshot){f.shots.splice(D.unshot,1);render()}
+ else if(l==='back'){cancelDraw();fd=null;renderLevels.change=true;render()}
+ else if(l==='change'){renderLevels.change=true;renderLevels()}
+ else if(l==='keep'){renderLevels.change=false;renderLevels()}
+ else if(l==='edit'){fd=JSON.parse(JSON.stringify(P.ffl));if(fd.how==='topo')found={name:'the topo survey'};render()}
+ else if(l==='door')tapDoor()
+ else if(l==='more'||l==='less'){f.steps=Math.max(0,+f.steps+(l==='more'?1:-1));$('nsteps').textContent=f.steps;result()}
+ else if(l==='shot')startDraw({kind:'at',go:p=>{f.shots.push({p,v:''});tab('levels');render();const q=en(p),i=document.querySelector(`[data-shot="${f.shots.length-1}"]`);if(i)i.focus();if(LEVELS.isGrid(q))LEVELS.load([q]).then(result)}},'Tap where the staff is')
+ else if(l==='save'){const level=levelOf(f);if(level==null)return;P.ffl={...f,level};fd=null;renderLevels.change=false;save();render();levels();toast('Floor level saved')}
+ else if(l==='ask'){try{if(!sess||!navigator.onLine)throw new Error('it needs signal and a sign-in');const token=crypto.randomUUID();need(await sb.from('step_requests').insert({token}));P.ask={token,door:f.door,at:f.at};save();renderLevels();$('v-levels').scrollTop=1e4}catch(x){toast('Link not made: '+x.message)}}
+ else if(l==='copy')navigator.clipboard.writeText(link()).then(()=>toast('Link copied'),()=>toast('Copying didn’t work, use Text or Email'));
+ else if(l==='check'){const r=await checkAsk().catch(()=>undefined);if(!r)toast(r===false?'No answer yet':'Checking needs signal and a sign-in')}};
 
 // ---------- panels. Typing only updates the totals; menus redraw the panel.
 function tab(n){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n))}
@@ -141,7 +263,7 @@ $('tabs').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab)};
 const opt=(v,t,c)=>`<option value="${esc(v)}"${String(v)===String(c??'')?' selected':''}>${esc(t)}</option>`;
 const N='type="number" step="any" min="0" inputmode="decimal"',field=(k,l,v,x='')=>`<div class="f"><label>${l}<input data-k="${k}" value="${esc(v)}" ${x}></label></div>`;
 const pick=(k,l,o)=>`<div class="f"><label>${l}<select data-k="${k}">${o}</select></label></div>`;
-function render(){if(!P)return;renderSite();if(!ctx){$('v-quote').innerHTML=$('v-items').innerHTML=$('v-sched').innerHTML='<p class="note">Sign in once with signal to load your prices.</p>';paint();return}renderItems();renderQuote();paint()}
+function render(){if(!P)return;near().catch(()=>{});heights();renderSite();renderLevels();if(!ctx){$('v-quote').innerHTML=$('v-items').innerHTML=$('v-sched').innerHTML='<p class="note">Sign in once with signal to load your prices.</p>';paint();return}renderItems();renderQuote();paint()}
 function renderSite(){$('title').textContent=P.name;const latest=sheets.map(s=>[s,s.revs[s.revs.length-1]]);
  $('v-site').innerHTML=field('name','Survey name',P.name)+pick('client','Client',opt('','Choose a client…',P.client)+customers.map(c=>opt(c.id,c.name,P.client)).join(''))+
  pick('type','Project type',opt('residential','Residential (prices include VAT)',P.type)+opt('business','Business (VAT added at the end)',P.type))+
@@ -152,11 +274,11 @@ function renderSite(){$('title').textContent=P.name;const latest=sheets.map(s=>[
  pick('ground','Ground conditions',opt('dry','Dry',P.ground)+opt('normal','Normal',P.ground)+opt('wet','Wet',P.ground))+
  `<div class="row">${field('days','Days on site',P.days,N)}${field('vehicles','Vehicles',P.vehicles,N)}${field('deliveries','Deliveries',P.deliveries,N)}</div>
  <div class="row"><button class="btn warn" id="delP" type="button">Delete survey</button></div>`}
-const light=()=>{if(!ctx)return;renderQuote();paint();const i=P.items.find(x=>x.id===sel);if(i&&$('amt'))$('amt').innerHTML=money(cost(i))};
+const light=()=>{if(!ctx)return;heights();renderQuote();paint();result();const i=P.items.find(x=>x.id===sel);if(i&&$('amt'))$('amt').innerHTML=money(cost(i));if(i&&$('dk'))$('dk').innerHTML=deckInfo(i)};
 $('v-site').oninput=e=>{const k=e.target.dataset.k;if(!k||e.target.tagName==='SELECT')return;P[k]=e.target.value;$('title').textContent=P.name;save();light()};
 $('v-site').onchange=async e=>{const k=e.target.dataset.k;if(!k||e.target.tagName!=='SELECT')return;
  if(k==='drawing'&&P.items.some(i=>i.pts.length)){toast('Remove the plants and shapes first: their positions belong to the current map or drawing');return renderSite()}
- P[k]=e.target.value;save();if(k==='drawing'){cancelDraw();await base()}if(k==='zone')await tryPrices();render()};
+ P[k]=e.target.value;if(k==='drawing'){delete P.ffl;delete P.ask}save();if(k==='drawing'){cancelDraw();await base()}if(k==='zone')await tryPrices();render()};
 let arm=0;
 $('v-site').onclick=async e=>{
  if(e.target.id==='find'){let r;try{r=await (await fetch('https://api.postcodes.io/postcodes/'+encodeURIComponent(P.postcode.replace(/\s/g,'')))).json()}catch(x){return toast('Search needs signal')}
@@ -180,7 +302,7 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
  const c=cost(i);let h='<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(i.kind==='plant')h+='<div class="pname"><div class="f"><label>Plant name<input data-k="name" id="pname" value="'+esc(i.name)+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing to search"></label><div class="drop" id="drop" hidden></div></div><label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-photo></label><label class="btn">Choose file<input type="file" accept="image/*" data-photo></label></div><div id="pres"></div>'+
   pick('band','Size (spread)',Object.entries(CALC.BANDS).map(([k,b])=>opt(k,b.label,i.band)).join(''))+
-  (i.band==='tree'?`<div class="row">${field('spread','Spread (m)',i.spread,N)}${i.action==='existing'||!owner?'':field('treePrice','Removal price, ex VAT (£)',i.treePrice,N)}</div>`:'')+
+  (i.band==='tree'?`<div class="row">${field('spread','Spread (m)',i.spread,N)}${i.action==='existing'||!owner?'':field('treePrice','Removal price, ex VAT (£)',i.treePrice,N)}</div>`:'')+(i.tall?`<p>Tallest thing here: about <b>${i.tall} m</b>. <span class="note">${APPROX}</span></p>`:'')+
   `<div class="seg">${Object.entries(ACTION).map(([k,t])=>`<button class="btn ${i.action===k?'on':''}" type="button" data-act="${k}">${t}</button>`).join('')}</div>`;
  else{const it=prices[i.code]||{measure_type:'',name:'Item '+i.code},m=it.measure_type,vol=m==='volume'||m==='weight',bag=it.code==='88',digs=prices[i.code]&&CALC.digs(it);
   h+=`<h3>${esc(it.name)}</h3><div class="row">`+(m==='length_x_height'?field('height','Height (m)',i.height,N):'')+(vol?field('depthMm','Depth (mm)',i.depthMm,N):'')+
@@ -188,7 +310,8 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
   (vol||bag?pick('amountUnit','In',(bag?opt('','bags',i.amountUnit):'')+opt('m3','m³',i.amountUnit)+(vol?opt('t','tonnes',i.amountUnit):'')):'')+
   (STEPS.includes(it.code)?field('risers','Number of risers',i.risers,N)+field('riserMm','Riser height (mm)',i.riserMm,N)+field('width','Step width (m)',i.width,N):'')+
   (digs&&m==='area'?field('digMm','Dig depth, for skips (mm)',i.digMm,N):'')+(digs&&m!=='area'&&m!=='volume'?field('digM3','Soil dug out, for skips (m³)',i.digM3,N):'')+'</div>'+
-  (bag?`<p class="note">${c.qty} bags = ${CALC.p2(CALC.bagsToM3(c.qty,ctx))} m³</p>`:'')}
+  (bag?`<p class="note">${c.qty} bags = ${CALC.p2(CALC.bagsToM3(c.qty,ctx))} m³</p>`:'');
+  if(isDeck(i))h+='<h3>Raised above the ground?</h3>'+(P.ffl?`<div class="row">${field('deckMm','Finished level (mm)',i.deckMm,N)}${pick('deckSide','Measured',opt('below','Below the floor',i.deckSide)+opt('above','Above the floor',i.deckSide))}</div><div id="dk">${deckInfo(i)}</div>`:big('data-do="levels"','Set the floor level first','Then type the deck’s finished level here'))}
  h+=pick('stage','Stage',opt('','Automatic ('+STAGES[cost({...i,stage:''}).stage]+')',i.stage)+STAGES.map(s=>opt(s,s,i.stage)).join(''))+
  `<div id="amt">${money(c)}</div><div class="row"><button class="btn" type="button" data-do="move">${i.kind==='plant'?'Move':'Redraw'}</button><button class="btn warn" type="button" data-do="del">Delete</button></div>`;
  $('v-items').innerHTML=h}
@@ -211,10 +334,12 @@ $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i
  else if(D.code){i.code=D.code;i.amountUnit=D.code==='88'?'':'m3';wtype='';save();render();$('v-items').scrollTop=0}
  else if(D.act){i.action=D.act;save();render()}
  else if(D.name!=null){namePlant(i,D.name);save();render()}
+ else if(D.wall){const n=+D.wall,w=i.wall||[];i.wall=w.includes(n)?w.filter(x=>x!==n):[...w,n];save();render()}
+ else if(D.do==='levels')tab('levels');
  else if(D.do==='types'){wtype='';renderItems()}
  else if(D.do==='list'){cancelDraw();sel=null;render()}
  else if(D.do==='del'){cancelDraw();P.items=P.items.filter(x=>x!==i);sel=null;save();render()}
- else if(D.do==='move'){if(i.kind==='plant')startDraw({kind:'move',item:i},'Tap the new position');else{startDraw({kind:'shape',item:i,before:i.pts},MSG[shape(i)]);i.pts=[];render()}}};
+ else if(D.do==='move'){if(i.kind==='plant')startDraw({kind:'move',item:i},'Tap the new position');else{startDraw({kind:'shape',item:i,before:i.pts},MSG[shape(i)]);i.pts=[];delete i.deck;delete i.wall;render()}}};
 async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toast('Plant ID needs signal and a sign-in');$('pres').textContent='Identifying…';await PLANTS.load();
  try{const im=await createImageBitmap(f),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
   const r=await sb.functions.invoke('plant-id',{body:{images:[c.toDataURL('image/jpeg',.82)],organs:['auto']}});if(r.error)throw new Error('Plant ID didn’t answer, try again');if(sel!==i.id||!$('pres'))return;
@@ -223,31 +348,31 @@ async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toa
 
 // ---------- quote and schedule of works
 const byStage=(lines,row)=>STAGES.map((s,n)=>{const l=lines.filter(x=>x.stage===n);return l.length?row(s,l):''}).join('');
-const schedule=L=>byStage(L,(s,l)=>`<h3>${s}</h3>`+l.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.qty)} ${esc(x.unit)}<br><span class="note">${esc(x.spec)}</span></p>`).join(''));
+const schedule=L=>byStage(L,(s,l)=>`<h3>${s}</h3>`+l.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.qty)} ${esc(x.unit)}<br><span class="note">${esc(x.spec)}${x.tall?` About ${x.tall} m tall (approximate).`:''}</span></p>`).join(''));
 function renderQuote(){if(!ctx||!P)return;const q=build(),L=all();
  document.querySelector('[data-tab=quote]').hidden=!see();
  $('v-quote').innerHTML=!see()?'':byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
  (q.vat?`<p class="note r">Total ex VAT ${gbp(q.subtotal)} · VAT ${gbp(q.vat)}</p>`:'')+`<p class="total">${gbp(q.total)}</p><p class="note r">${q.includesVat||q.vat?'Including VAT':'No VAT'}</p>`+
- (q.missing?`<p class="need">${q.missing} item(s) still need a size or price.</p>`:'')+`<p class="note">${esc(CALC.footer(ctx))}</p>`+
+ (q.missing?`<p class="need">${q.missing} item(s) still need a size or price.</p>`:'')+(unsure()?`<p class="need">${unsure()}</p>`:'')+`<p class="note">${esc(CALC.footer(ctx))}</p>`+
  (owner?'<button class="btn pri" id="issue" type="button">Issue quote</button><p class="note">Saves this quote with today’s prices, so later changes never alter it. It isn’t emailed.</p>':'')+
  issued.map((r,n)=>`<button class="item" type="button" data-q="${n}"><span>Issued ${new Date(r.issued_at).toLocaleDateString('en-GB')}</span><b>${gbp(r.data.total)} · Print</b></button>`).join('');
  $('v-sched').innerHTML=`<div class="card"><b>Skips to order: ${q.skips.count}</b><br><span class="note">${q.skips.loose} m³ loose, ${esc(P.ground)} ground. ${L.some(l=>l.dug&&!l.covered)?'Some of these rates don’t include disposal, so check the skip cost.':see()?'Not added to the price: disposal is already in the rates.':''}</span></div>`+schedule(L)+'<button class="btn" id="printS" type="button">Print schedule</button>'}
 const client=()=>(customers.find(c=>c.id===P.client)||{}).name||'';
 const print=h=>{$('doc').innerHTML=h;window.print()};
 $('v-sched').onclick=e=>{if(e.target.id==='printS')print(`<h2>Schedule of works</h2><p>${esc(P.name)}<br>${esc(client())}</p><p><b>Skips to order: ${build().skips.count}</b></p>${schedule(all())}`)};
-function printQuote(r){const d=r.data;print(`<h2>Quote</h2><p>${esc(d.name)}<br>${esc(d.client)}<br>${new Date(r.issued_at).toLocaleDateString('en-GB')}</p><table>${byStage(d.lines,(s,l)=>`<tr><th colspan="3">${s}</th></tr>`+l.map(x=>`<tr><td><b>${esc(x.name)}</b><br>${esc(x.spec)}</td><td class="n">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':'<br>@ '+gbp(x.rate)}</td><td class="n">${gbp(x.shown)}</td></tr>`).join(''))}</table>${d.vat?`<p class="n">Total ex VAT ${gbp(d.subtotal)}<br>VAT ${gbp(d.vat)}</p>`:''}<h2 class="n">Total ${gbp(d.total)}${d.includesVat?' including VAT':''}</h2><p>${esc(d.footer)}</p>`)}
+function printQuote(r){const d=r.data;print(`<h2>Quote</h2><p>${esc(d.name)}<br>${esc(d.client)}<br>${new Date(r.issued_at).toLocaleDateString('en-GB')}</p><table>${byStage(d.lines,(s,l)=>`<tr><th colspan="3">${s}</th></tr>`+l.map(x=>`<tr><td><b>${esc(x.name)}</b><br>${esc(x.spec)}</td><td class="n">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':'<br>@ '+gbp(x.rate)}</td><td class="n">${gbp(x.shown)}</td></tr>`).join(''))}</table>${d.vat?`<p class="n">Total ex VAT ${gbp(d.subtotal)}<br>VAT ${gbp(d.vat)}</p>`:''}<h2 class="n">Total ${gbp(d.total)}${d.includesVat?' including VAT':''}</h2>${d.levels?`<p><b>${esc(d.levels)}</b></p>`:''}<p>${esc(d.footer)}</p>`)}
 $('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return printQuote(issued[b.dataset.q]);
  if(e.target.id!=='issue')return;e.target.disabled=true;const id=P.id;
  try{if(!navigator.onLine)throw new Error('you need signal');ctx=need(await sb.rpc('pricing_context'));await getPrices();const q=build();
   if(q.missing)throw new Error('some items still need a size or price');if(!q.lines.length)throw new Error('nothing is priced yet');
-  need(await sb.from('issued_quotes').insert({project_id:id,data:{...q,name:P.name,client:client(),type:P.type,footer:CALC.footer(ctx)}}));
+  need(await sb.from('issued_quotes').insert({project_id:id,data:{...q,name:P.name,client:client(),type:P.type,footer:CALC.footer(ctx),levels:unsure()}}));
   issued=need(await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false}));toast('Quote issued')}
  catch(x){toast('Not issued: '+x.message)}renderQuote()};
 
 // ---------- start
 home();
 sb.auth.getSession().then(({data,error})=>{sess=data.session;signedOut=!sess&&!error;
- if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;if(sess)load().catch(x=>toast('Not up to date: '+x.message))});
-addEventListener('online',()=>{if(sess)load().catch(()=>{})});
+ if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;LEVELS.start(sess?sb:null);if(sess)load().catch(x=>toast('Not up to date: '+x.message))});
+addEventListener('online',()=>{near.k='';near().catch(()=>{});if(sess)load().catch(()=>{})});
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
