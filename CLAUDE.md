@@ -83,6 +83,10 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
 * A second quote on a survey is the final quote: `CALC.compare()` shows what changed since the last issued one before it can be issued. Drawings are drawn in pieces (`drawingLayer`), only what's on screen.
 * Road edges on topo sheets are guessed from the road's number or name (`ROAD` in `survey/topo.js`), because OS open data only has centre lines. Widths can be edited on the sheet.
 * Surfaces (`kind:'surface'`) are traced areas with a material. They're never priced themselves: "Price work on this" makes a work item that follows the surface's shape. Suggested surfaces (`guess`) are never priced or exported until confirmed.
+* Trees 4 m+ never get an automatic price (`isTree` in `survey/survey.js`): the owner types the tree surgery price, and renovate is 60% of it.
+* Trees found from LiDAR (`auto`) are suggestions only until confirmed. "Not there" positions are kept in `gone` on the survey. `survey/flown.json` = the year LiDAR was flown.
+* Maintenance = own items with work type `Maintenance`, priced per visit and kept out of the one-off total. Accepted quotes add unpriced visits to `schedule_items` (ids start `mq_`), so the customer's own price (Monthly contract) is what's charged.
+* "Save Kendal for offline" (`AREA` in `survey/survey.js`) keeps an area's heights and outlines on the phone. The `survey-data` cache must survive service worker updates.
 * Testing with real client drawings: never leave copies in this repo, it's public.
 * Always keep the "Indicative desktop survey…" wording and the EA and OS credits on every sheet.
 * The tools page links to the survey and pricing pages (Dec 2026). Not done yet: Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
