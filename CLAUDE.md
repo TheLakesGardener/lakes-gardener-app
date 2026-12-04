@@ -75,7 +75,7 @@ Written for a fresh Claude Code session. State on the evening of 4 December 2026
 ### How to report to Alan
 
 * Plain English, short, exact clicks. Say what was tested, how, and what wasn't.
-* For anything long, add a numbered section to `C:\Users\alan\Downloads\claude-code-report.md` (Alan's other Claude chats read it). Next is section 15. Keep "HANDOVER" at the top up to date.
+* For anything long, add a numbered section to `C:\Users\alan\Downloads\claude-code-report.md` (Alan's other Claude chats read it). Next is section 18. Keep "HANDOVER" at the top up to date.
 * Ask before changing anything that already works, before pushing (it goes live), and before anything that costs money.
 * Never ask for keys or passwords in chat. Tests must never save files to Alan's Downloads or touch the real database.
 
@@ -139,7 +139,7 @@ Every table has row-level security. Never turn it off.
 * + Plant: one tap places it. + Work: shape → work type → item → price (types are grouped in `WORK` in `pricing/calc.js`). "Change item" keeps the shape.
 * Surfaces (`kind:'surface'`) are never priced themselves: "Price work on this" makes a work item that follows the shape. Suggested surfaces (`guess`) and trees found from LiDAR (`auto`) are never priced or exported until confirmed. "Not there" positions are kept in `gone`.
 * Desktop mode is the same page, never a separate version. Under 768px = phone, 768px and over = design tools, 1200px and over = everything visible.
-* Phones: the panel is a bottom sheet (`sheet()`: 0 tabs only, 1 half, 2 full). `startDraw` collapses it and `stopDraw` puts it back.
+* Phones: the panel is a bottom sheet (`sheet()`: 0 tabs only, 1 half, 2 full). `startDraw` collapses it and `stopDraw` puts it back. Map Quote has its own copy of this.
 * `signInLock`: sign-in must never wait forever on another open page. Use it in any new `createClient`. Pricing and survey use the one in `pricing/calc.js`; the main app, Site Pack, Garden and tools page have their own copy.
 * Plant library: 9,729 plants in the private table `plant_library`, rebuilt from Alan's Vectorworks 2026 data because the earlier 11,348-plant file couldn't be found. The licence hasn't been checked. Never put it in this repo.
 
@@ -160,6 +160,7 @@ Every table has row-level security. Never turn it off.
 
 * The old Android apps (`LakesTools.apk`, `SitePack.apk`) are out of date, and this PC can't rebuild them. Use the live site in Chrome.
 * Email sign-in links can open in Gmail's own browser, so the tools stay signed out.
+* A survey is saved whole, so offline edits on one device can replace edits made on another (seen in the code, not tested). Stage 2 of the plan fixes it.
 * Saving several own items on the pricing page isn't all-or-nothing: if signal drops halfway, trying again could add one twice.
 * Trees from LiDAR are estimates: close ones merge, hedges can look like trees, new sheds can look like trees. Flat lawns can be suggested as hard surfaces.
 * Building outlines cover the Lakes and nearby towns only. LiDAR can be several years old. Satellite pictures need signal.
@@ -169,16 +170,17 @@ Every table has row-level security. Never turn it off.
 ### Not tested yet
 
 * Dragging the bottom sheet with a finger on a real phone. Any iPhone.
-* Most survey features with Alan's real login (tests use a pretend login and server). Confirmed on the real phone: signing in, saving a survey, opening the pricing page.
+* Most survey features with Alan's real login (tests use a pretend login and server). Confirmed on the real phone: signing in, saving a survey, opening the pricing page, LiDAR levels and maps at Kendal.
 * The full "Save Kendal for offline" download signed in, offline use on site, and a laser check against LiDAR.
 * Syncing a topo sheet to a second device, opening the newest sheets in Site Pack, the topo price field, and "Install app".
 * Accepted maintenance visits in the live schedule, and photo plant ID inside a survey.
 
 ### Unfinished
 
-* Alan: fill in the blank prices on the pricing page (10 of the 12 own items, including pressure washing and most maintenance items).
-* Plant ID inside Map Quote and Site Pack (ask first).
-* The Supabase and email set-up, and the feature list, under CURRENT PRIORITY in `CLAUDE.md`.
+* Own-item prices: filled in on 4 December except Pruning (hourly, but the app has no "per hour"). Alan to decide on Pruning, a minimum charge for Grass cutting, and whether the existing Leaf clearance price is right.
+* Plant ID choices, offline drawings and office sync: planned in section 17 of the report. Build nothing until Alan says go.
+* The feature list under CURRENT PRIORITY in `CLAUDE.md`. The Supabase and email set-up there is on hold until Alan says so.
+* Alan found a couple of issues in the Kendal phone test. Details to follow.
 * No payment or subscription code until Alan says so.
 
 ### Testing
@@ -201,7 +203,7 @@ Remaining Supabase set-up:
 
 1. Garden plants and care section (in the tools app) — DONE (tested on Alan's phone, Dec 2026): shared login, client list, camera or gallery photos, plant ID with Pl@ntNet example photos for each match (full-screen, swipe between leaf/flower/whole plant, your photo for comparison). plant-id function is version 4.
    * Sign-in links open in Gmail's own browser, not Chrome, so the tools stay signed out. Planned fix: sign in with a code typed into the page. Do NOT build on the code until Alan has added `{{ .Token }}` to the Supabase Magic Link email template; keep the link sign-in working as it is.
-2. Map quote — needs updating.
+2. Map quote — needs updating. Phone layout done (bottom sheet, Dec 2026).
 3. Scheduling app — run and test end to end, especially sending invoices and receipts.
 4. Site Pack — needs tweaking.
 5. Move the app onto my own Supabase — partly done: Alan is an Owner of the organisation; see the BLOCKER at the top for what's left. Netlify is disconnected (done by Alan, Dec 2026).

@@ -16,7 +16,7 @@ header{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-are
 header a{color:#fff;text-decoration:none;font-size:20px;font-weight:700}
 header h1{font-size:17px;margin:0;font-weight:700;flex:1}
 header small{opacity:.8}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 420px;height:calc(100% - 50px)}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 420px;grid-template-rows:minmax(0,1fr);height:calc(100% - 50px)}
 #map{height:100%;background:#cfd8d1}
 .panel{background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;height:100%}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
@@ -65,10 +65,26 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .saved{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;z-index:9999;display:none}
 #doc{display:none}
-@media(max-width:860px){
- .app{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}
- .panel{border-left:0;border-top:1px solid var(--line);height:auto;min-height:45vh}
- .toolbar{left:52px}
+#grab,#barMsg{display:none}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr) minmax(330px,36%)}}
+/* Phones: the panel is a sheet over the bottom of the map, the same as the survey. 0 = tabs only, 1 = half, 2 = full. --s is its height. */
+@media screen and (max-width:767px){
+ *{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif!important}
+ body{display:flex;flex-direction:column;overflow:hidden}
+ .app{flex:1;min-height:0;height:auto;display:block;position:relative;overflow:hidden;background:#e8efe9;--half:calc(100% - 45vh);--s:var(--half)}
+ .app[data-sheet="0"]{--s:calc(70px + env(safe-area-inset-bottom))}.app[data-sheet="2"]{--s:100%}
+ .mapwrap{position:absolute;inset:0 0 min(var(--s),var(--half));height:auto;isolation:isolate}
+ .panel{position:absolute;inset:auto 0 0;height:var(--s);z-index:1;overflow:hidden;border:0;border-radius:16px 16px 0 0;box-shadow:0 -2px 10px #0003;padding-bottom:env(safe-area-inset-bottom);transition:height .18s}
+ #grab{display:block;flex:none;height:22px;border:0;background:none;padding:0;cursor:grab}
+ #grab:before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:#b9c3bc;margin:auto}
+ #grab,.tabs{touch-action:none;user-select:none}.tabs{flex:none}
+ .app.drag .panel{transition:none}.app[data-sheet="0"]:not(.drag) .view{visibility:hidden}
+ .toolbar{left:56px}.toolbar .search{flex-basis:160px}.hint{top:68px;left:56px;right:10px;transform:none;max-width:none;border-radius:12px;padding:5px 10px;line-height:1.3}
+ .drawbar{bottom:24px;right:10px;pointer-events:none}.drawbar>*{pointer-events:auto}
+ .drawbar .btn{min-height:44px;font-size:15px;border-radius:10px;padding:8px 14px}
+ .drawbar.on{align-items:center;background:var(--ink);color:#fff;border-radius:14px;padding:8px 8px 8px 14px;box-shadow:0 2px 12px #0006}
+ .drawbar.on .addwrap{display:none}.drawbar.on .btn{box-shadow:none}.drawbar.on #barMsg{display:block;flex:1;line-height:1.2}
+ .toast{bottom:calc(160px + env(safe-area-inset-bottom))}
 }
 @media print{
  body{background:#fff}
@@ -81,7 +97,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </head>
 <body>
 <header><a href="../hub/index.html" title="All tools">☰</a><h1>Map Quote <small>· <span id="bizName">The Lakes Gardener</span></small></h1></header>
-<div class="app">
+<div class="app" id="app" data-sheet="1">
  <div class="mapwrap">
   <div id="map"></div>
   <div class="toolbar">
@@ -89,7 +105,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
    <button class="btn small alt" id="layerBtn" type="button">Street map</button>
   </div>
   <div class="hint" id="hint">Find the property, then tap + Add area.</div>
-  <div class="drawbar" id="drawbar">
+  <div class="drawbar" id="drawbar"><b id="barMsg" role="status"></b>
    <div class="addwrap"><button class="btn small" id="addBtn" type="button" aria-haspopup="true" aria-expanded="false">+ Add area ▾</button>
     <div class="addmenu" id="addMenu" hidden>
      <button data-new="lawn" type="button"><i style="background:#7ed957"></i>Lawn</button>
@@ -99,7 +115,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     </div></div>
   </div>
  </div>
- <div class="panel">
+ <div class="panel" id="panel"><button id="grab" type="button" aria-label="Open or close the panel"></button>
   <div class="tabs" role="tablist">
    <button class="on" data-tab="areas">Areas</button><button data-tab="quote">Quote</button><button data-tab="prices">Prices</button><button data-tab="saved">Saved</button>
   </div>
@@ -165,6 +181,7 @@ const DEFAULT_PRICES={
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let prices=store.get('mq_prices',structuredClone(DEFAULT_PRICES));
 let areas=[], drawing=null, quoteId=null;
+const phone=matchMedia('(max-width:767px)');let sheetAt=1,shut=0; // the phone sheet
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gbp=n=>'£'+(Math.round(n*100)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -203,15 +220,16 @@ function startDraw(type){
  prices.services.filter(s=>s.type===type).forEach((s,i)=>{if(i===0)a.svc[s.id]={on:true,visits:s.visits}});
  drawing=a;areas.push(a);renderLayer(a);
  $('hint').textContent=type==='hedge'?'Tap along the hedge or edge, then tap Finish.':'Tap round the edge of the area, then tap Finish.';
- setDrawButtons();
+ setDrawButtons();sheet(0);
 }
 function finishDraw(){if(!drawing)return;const a=drawing;drawing=null;
  if((a.type==='hedge'&&a.pts.length<2)||(a.type!=='hedge'&&a.pts.length<3)){removeArea(a.id);toast('Not enough points – area removed')}
- $('hint').textContent=areas.length?'Drag the white dots to adjust. Add another area or open Quote.':'Tap + Add area to start.';setDrawButtons();renderAll()}
+ $('hint').textContent=areas.length?'Drag the white dots to adjust. Add another area or open Quote.':'Tap + Add area to start.';setDrawButtons();renderAll();showArea(a)}
 function setDrawButtons(){
- const bar=$('drawbar');bar.querySelectorAll('[data-act]').forEach(b=>b.remove());
+ const bar=$('drawbar');bar.querySelectorAll('[data-act]').forEach(b=>b.remove());bar.classList.toggle('on',!!drawing);barSize();
  if(drawing){[['undo','Undo point','alt'],['finish','Finish','']].forEach(([act,txt,cls])=>{const b=document.createElement('button');b.type='button';b.className='btn small '+cls;b.dataset.act=act;b.textContent=txt;bar.appendChild(b)})}
 }
+function barSize(){if(drawing)$('barMsg').textContent=drawing.pts.length<(drawing.type==='hedge'?2:3)?(drawing.type==='hedge'?'Tap along it':'Tap round the edge'):fmt(drawing)}
 const menu=(open)=>{$('addMenu').hidden=!open;$('addBtn').setAttribute('aria-expanded',open)};
 map.on('click',()=>menu(false));
 $('drawbar').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
@@ -219,7 +237,7 @@ $('drawbar').addEventListener('click',e=>{const t=e.target.closest('button');if(
  if(t.dataset.new){menu(false);startDraw(t.dataset.new)}
  if(t.dataset.act==='finish')finishDraw();
  if(t.dataset.act==='undo'&&drawing){drawing.pts.pop();renderLayer(drawing);renderAll()}});
-map.on('click',e=>{if(!drawing)return;drawing.pts.push(e.latlng);renderLayer(drawing);renderAll()});
+map.on('click',e=>{if(!drawing){if(phone.matches&&sheetAt){clearTimeout(shut);shut=setTimeout(()=>sheet(0),320)}return}drawing.pts.push(e.latlng);renderLayer(drawing);renderAll()});
 
 const layers={};
 function renderLayer(a){
@@ -246,7 +264,7 @@ function qty(a){const est=measure(a),conf=parseFloat(a.confirmed);const tol=+$('
 
 // ---- areas panel
 function renderAreas(){
- if(!areas.length){$('areaList').innerHTML='<div class="empty">No areas yet.<br>Search for the property, then use <b>+ Lawn</b>, <b>+ Bed</b>, <b>+ Hard surface</b> or <b>+ Hedge</b> on the map.</div>';return}
+ if(!areas.length){$('areaList').innerHTML='<div class="empty">No areas yet.<br>Search for the property, then tap <b>+ Add area</b> on the map.</div>';return}
  $('areaList').innerHTML=areas.map(a=>{const Q=qty(a),u=TYPES[a.type].unit;
   const svcs=prices.services.filter(s=>s.type===a.type).map(s=>{const v=a.svc[s.id]||{on:false,visits:s.visits};
    return `<div class="svc"><input type="checkbox" data-a="${a.id}" data-s="${s.id}" data-k="on" ${v.on?'checked':''} aria-label="${esc(s.name)}"><span>${esc(s.name)} <span class="note">${gbp(s.rate)}/${u}</span></span><input type="number" min="1" data-a="${a.id}" data-s="${s.id}" data-k="visits" value="${v.visits}" title="Visits per year" aria-label="Visits per year"></div>`}).join('');
@@ -265,7 +283,7 @@ $('areaList').addEventListener('input',e=>{const t=e.target,a=areas.find(x=>x.id
  renderQuote();if(t.dataset.k==='confirmed'&&e.type==='input')clearTimeout(t._h),t._h=setTimeout(renderAreas,700)});
 $('areaList').addEventListener('change',e=>{if(e.target.type==='checkbox')renderQuote()});
 $('areaList').addEventListener('click',e=>{const z=e.target.dataset.zoom,d=e.target.dataset.del;
- if(z){const l=layers[z];if(l)map.fitBounds(l.shape.getBounds(),{maxZoom:20})}
+ if(z){const l=layers[z];if(sheetAt>1)sheet(1);if(l)map.fitBounds(l.shape.getBounds(),{maxZoom:20})}
  if(d){removeArea(+d);renderAll()}});
 
 // ---- quote
@@ -324,9 +342,25 @@ $('printBtn').onclick=()=>{const T=totals();if(!T.L.length)return toast('Build a
 
 // ---- tabs + render
 function tab(n){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n))}
-document.querySelector('.tabs').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab)};
+document.querySelector('.tabs').onclick=e=>{if(e.target.dataset.tab){tab(e.target.dataset.tab);if(!sheetAt)sheet(1)}};
+
+// ---- phones: the panel is a sheet you drag (0 tabs only, 1 half, 2 full), as in the survey. Wider screens ignore it.
+function fitMap(){if(phone.matches)map.invalidateSize({animate:false,debounceMoveend:true})}
+function sheet(n){clearTimeout(shut);const w=$('app');sheetAt=n;w.dataset.sheet=n;w.classList.remove('drag');w.style.removeProperty('--s');$('grab').setAttribute('aria-expanded',n>0);fitMap()}
+function showArea(a){if(!phone.matches)return;sheet(1);const n=areas.indexOf(a);if(n<0)return;tab('areas');
+ $('v-areas').scrollTop=$('areaList').children[n].offsetTop-$('v-areas').offsetTop-10;
+ const b=layers[a.id].shape.getBounds();if(!map.getBounds().pad(-.15).contains(b))map.fitBounds(b,{maxZoom:map.getZoom(),padding:[40,70],animate:false})}
+$('grab').onclick=()=>sheet(sheetAt?sheetAt-1:1);
+{const el=$('panel'),w=$('app');let g=null;
+ el.addEventListener('pointerdown',e=>{if(phone.matches&&e.isPrimary&&e.target.closest('#grab,.tabs'))g={y:e.clientY,h:el.offsetHeight,id:e.pointerId,at:[[e.timeStamp,e.clientY]]}});
+ addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;if(!g.on){if(Math.abs(e.clientY-g.y)<8)return;g.on=true;el.setPointerCapture(g.id);w.classList.add('drag')}
+  g.at=[...g.at.filter(a=>e.timeStamp-a[0]<100),[e.timeStamp,e.clientY]];g.now=Math.max(70,Math.min(w.clientHeight,g.h+g.y-e.clientY));w.style.setProperty('--s',g.now+'px');fitMap()});
+ const end=e=>{if(!g||e.pointerId!==g.id)return;const d=g;g=null;if(!d.on)return;const H=w.clientHeight,[t,y]=d.at[0],v=e.type==='pointerup'&&e.timeStamp>t?(y-e.clientY)/(e.timeStamp-t):0,to=d.now+v*200;
+  sheet([70,H-.45*innerHeight,H].reduce((b,s,n,a)=>Math.abs(s-to)<Math.abs(a[b]-to)?n:b,0))};
+ addEventListener('pointerup',end);addEventListener('pointercancel',end)}
+phone.addEventListener('change',()=>map.invalidateSize());
 function renderAll(light){areas.forEach(a=>{const l=layers[a.id];if(l&&a.pts.length){l.label.setLatLng(centre(a)).setContent(lbl(a));if(!map.hasLayer(l.label))l.label.addTo(map)}});
- if(!light)renderAreas();renderQuote()}
+ if(!light)renderAreas();renderQuote();barSize()}
 renderPrices();renderSaved();renderAll();
 }
 </script>
