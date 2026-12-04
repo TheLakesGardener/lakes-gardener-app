@@ -81,6 +81,8 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
 * Topo sheets are a premium feature: table `company_plan` (`topo_sheets`), one-site price on the pricing page. No payments yet.
 * Desktop mode (Dec 2026) is the same survey page, not a second app. Under 768px = phone field mode, 768px and over = design tools, 1200px and over = layers, items, costing and schedule all visible. Never make a separate desktop version.
 * A second quote on a survey is the final quote: `CALC.compare()` shows what changed since the last issued one before it can be issued. Drawings are drawn in pieces (`drawingLayer`), only what's on screen.
+* Road edges on topo sheets are guessed from the road's number or name (`ROAD` in `survey/topo.js`), because OS open data only has centre lines. Widths can be edited on the sheet.
+* Surfaces (`kind:'surface'`) are traced areas with a material. They're never priced themselves: "Price work on this" makes a work item that follows the surface's shape. Suggested surfaces (`guess`) are never priced or exported until confirmed.
 * Testing with real client drawings: never leave copies in this repo, it's public.
 * Always keep the "Indicative desktop survey…" wording and the EA and OS credits on every sheet.
 * The tools page links to the survey and pricing pages (Dec 2026). Not done yet: Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).

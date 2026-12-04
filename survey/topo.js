@@ -4,7 +4,7 @@ window.TOPO = (() => {
   const NOTE = 'Indicative desktop survey from Environment Agency LiDAR and Ordnance Survey open data. Not a measured survey. Levels approximate; confirm on site. Does not show underground services, drainage, legal boundaries or tree stem sizes.';
   const CREDIT = '© Environment Agency copyright and/or database right. Contains OS data © Crown copyright and database right.';
   // layer: colour, AutoCAD colour number, name in the legend
-  const LAYERS = { DRAWING: ['#9a9a9a', 8, 'Drawing supplied'], ROADS: ['#6b6b6b', 9, 'Road centre lines'], CONTOURS: ['#b07a3f', 30, 'Contours'], 'SPOT-LEVELS': ['#333333', 7, 'Spot levels'], BUILDINGS: ['#1b1b1b', 7, 'Buildings'], TREES: ['#3f9b4b', 3, 'Trees (from LiDAR)'], PLANTS: ['#1f7a45', 94, 'Surveyed plants'], WORKS: ['#1769aa', 5, 'Works'], BOUNDARY: ['#d0021b', 1, 'Boundary'], 'CHECK-LEVELS': ['#d000a8', 6, 'Levels to check'], NOTES: ['#333333', 7] };
+  const LAYERS = { DRAWING: ['#9a9a9a', 8, 'Drawing supplied'], ROADS: ['#a8a8a8', 9, 'Road centre lines'], 'ROAD-EDGES': ['#4d4d4d', 8, 'Road edges (approximate width)'], SURFACES: ['#7b3fb0', 190, 'Surfaces (traced)'], CONTOURS: ['#b07a3f', 30, 'Contours'], 'SPOT-LEVELS': ['#333333', 7, 'Spot levels'], BUILDINGS: ['#1b1b1b', 7, 'Buildings'], TREES: ['#3f9b4b', 3, 'Trees (from LiDAR)'], PLANTS: ['#1f7a45', 94, 'Surveyed plants'], WORKS: ['#1769aa', 5, 'Works'], BOUNDARY: ['#d0021b', 1, 'Boundary'], 'CHECK-LEVELS': ['#d000a8', 6, 'Levels to check'], NOTES: ['#333333', 7] };
   const { inside } = LEVELS, hyp = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const toLine = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = x * x + y * y, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / l)) : 0; return hyp(p, [a[0] + x * t, a[1] + y * t]) };
   const edge = (poly, p) => poly.reduce((m, a, i) => Math.min(m, toLine(p, a, poly[(i + 1) % poly.length])), 1e9);
@@ -65,6 +65,66 @@ window.TOPO = (() => {
     return out;
   }
 
+  // OS data has road centre lines only, so the width is a guess from the kind of road
+  const ROAD = { M: ['Motorway', 11], A: ['A road', 7.3], B: ['B road', 6], N: ['Other named road', 5.5], L: ['Lane or drive', 3.5] };
+  const roadKind = name => (/(?:^|\()([MAB])\d/.exec(name) || [0, name ? 'N' : 'L'])[1];
+  // Both edges of every road, with the parts that fall inside another road cut away so junctions stay open
+  function roadEdges(roads, width) {
+    const by = {}, all = [], bits = []; roads.forEach(r => { const w = width(roadKind(r.name)) / 2; (by[w] ||= []).push(...r.slice(1).map((p, i) => [r[i], p]).filter(s => hyp(...s) > .01)) });
+    for (const w in by) by[w].forEach(s => all.push([...s, +w]));
+    for (const k in by) join(by[k]).forEach(l => {
+      const w = +k, dir = l.slice(1).map((p, i) => { const d = hyp(l[i], p); return [(p[0] - l[i][0]) / d, (p[1] - l[i][1]) / d] });
+      for (const s of [w, -w]) dir.forEach((d, i) => {
+        const at = (p, v) => [p[0] - v[1] * s, p[1] + v[0] * s]; bits.push([at(l[i], d), at(l[i + 1], d)]);
+        const e = dir[i + 1]; if (!e) return; const turn = Math.atan2(d[0] * e[1] - d[1] * e[0], d[0] * e[0] + d[1] * e[1]); if (turn * s >= 0) return; // rounds the outside of a bend
+        const n = Math.max(1, Math.ceil(Math.abs(turn) / .26)), q = Array.from({ length: n + 1 }, (_, j) => { const a = turn * j / n, c = Math.cos(a), z = Math.sin(a); return at(l[i + 1], [d[0] * c - d[1] * z, d[0] * z + d[1] * c]) });
+        for (let j = 0; j < n; j++) bits.push([q[j], q[j + 1]]);
+      });
+    });
+    const out = [], across = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), t = ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / l; return t < 0 || t > l ? 1e9 : Math.abs((p[0] - a[0]) * y - (p[1] - a[1]) * x) / l }; // roads stop square at their ends
+    bits.forEach(([a, b]) => {
+      const d = hyp(a, b), near = all.filter(([p, q, w]) => Math.min(p[0], q[0]) - w < Math.max(a[0], b[0]) && Math.max(p[0], q[0]) + w > Math.min(a[0], b[0]) && Math.min(p[1], q[1]) - w < Math.max(a[1], b[1]) && Math.max(p[1], q[1]) + w > Math.min(a[1], b[1]));
+      const P = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ok = t => near.every(([p, q, w]) => across(P(t), p, q) > w * .985 - .01), n = Math.max(1, Math.ceil(d / .5));
+      let start = ok(0) ? 0 : null;
+      for (let i = 1; i <= n; i++) {
+        const now = ok(i / n); if (now === (start != null)) continue;
+        let x = (i - 1) / n, y = i / n; for (let j = 0; j < 12; j++) { const m = (x + y) / 2; ok(m) === now ? y = m : x = m }
+        if (now) start = y; else { out.push([P(start), P(x)]); start = null }
+      }
+      if (start != null) out.push([P(start), b]);
+    });
+    return join(out.filter(s => hyp(...s) > .02));
+  }
+
+  // Likely hard surfaces: flat, smooth, open ground close to a building. A lawn can look the same, so they're only ever suggestions.
+  function hard(pts, list) {
+    const [a, b, c, d] = box(pts), e0 = Math.floor(a) - 2, n0 = Math.floor(b) - 2, w = Math.ceil(c) + 2 - e0, h = Math.ceil(d) + 2 - n0, near = list.filter(x => x.some(p => p[0] > a - 20 && p[0] < c + 20 && p[1] > b - 20 && p[1] < d + 20));
+    let m = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const p = [e0 + x + .5, n0 + y + .5]; if (!inside(pts, p) || near.some(q => inside(q, p)) || !near.some(q => edge(q, p) < 12) || (LEVELS.top(p) ?? 9) > .25) continue;
+      const g = []; for (const j of [-1, 0, 1]) for (const i of [-1, 0, 1]) g.push(LEVELS.ground([p[0] + i, p[1] + j]) ?? 1e6);
+      const av = g.reduce((s, v) => s + v) / 9, gx = (g[2] + g[5] + g[8] - g[0] - g[3] - g[6]) / 6, gy = (g[6] + g[7] + g[8] - g[0] - g[1] - g[2]) / 6;
+      if (Math.hypot(gx, gy) < .14 && g.every((v, i) => Math.abs(v - av - gx * (i % 3 - 1) - gy * (Math.floor(i / 3) - 1)) < .06)) m[y * w + x] = 1;
+    }
+    const pass = all => { const o = new Uint8Array(w * h); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { let n = 0; for (const j of [-w, 0, w]) for (const i of [-1, 0, 1]) n += m[y * w + x + i + j]; o[y * w + x] = all ? n === 9 : n > 0 } m = o };
+    pass(true); pass(false); // drops thin slivers
+    const seen = new Uint8Array(w * h), out = [];
+    for (let i = 0; i < m.length; i++) {
+      if (!m[i] || seen[i]) continue; const todo = [i], own = new Set(todo); seen[i] = 1;
+      while (todo.length) { const k = todo.pop(); for (const j of [k - 1, k + 1, k - w, k + w]) if (m[j] && !seen[j]) { seen[j] = 1; own.add(j); todo.push(j) } }
+      if (own.size < 15) continue;
+      const ring = join(LEVELS.contours([e0, n0], [e0 + w, n0 + h], ([e, n]) => own.has(Math.floor(n - n0) * w + Math.floor(e - e0)) ? 1 : 0, 0, Math.max(w, h), .5).by[1] || []).map(l => l.map(p => [p[0] + .5, p[1] + .5])).sort((x, y) => size(y) - size(x))[0];
+      if (ring && size(ring) > 12 && size(ring) < own.size * 1.4) out.push(thin(ring));
+    }
+    return out.sort((x, y) => size(y) - size(x)).slice(0, 10);
+  }
+  const size = p => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + (a[0] - p[0][0]) * (b[1] - p[0][1]) - (b[0] - p[0][0]) * (a[1] - p[0][1]) }, 0)) / 2;
+  // Fewer corners, within about half a metre of the same shape
+  function thin(p) {
+    const cut = l => { let k = 0, far = .6; for (let i = 1; i < l.length - 1; i++) { const d = toLine(l[i], l[0], l.at(-1)); if (d > far) { far = d; k = i } } return k ? [...cut(l.slice(0, k + 1)).slice(0, -1), ...cut(l.slice(k))] : [l[0], l.at(-1)] };
+    const h = p.length >> 1, o = [...cut(p.slice(0, h + 1)).slice(0, -1), ...cut(p.slice(h))]; return hyp(o[0], o.at(-1)) < .05 ? o.slice(0, -1) : o;
+  }
+
   // Trims a building or a piece of road to the edge of the sheet
   function trim(p, [a, b, c, d]) {
     [[0, a, 1], [0, c, -1], [1, b, 1], [1, d, -1]].forEach(([k, v, s]) => { const ok = q => (q[k] - v) * s >= 0; p = p.flatMap((q, i) => { const w = p[(i + p.length - 1) % p.length], t = (v - w[k]) / (q[k] - w[k]), x = [w[0] + (q[0] - w[0]) * t, w[1] + (q[1] - w[1]) * t]; return ok(q) ? ok(w) ? [q] : [x, q] : ok(w) ? [x] : [] }) });
@@ -81,7 +141,11 @@ window.TOPO = (() => {
     const put = (l, p, more) => out.push({ l, p, ...more }), say = (l, t, at, size = h) => out.push({ l, t, at, h: size });
     const seen = new Set(), sheet = [B[0] - 5, B[1] - 5, B[2] + 5, B[3] + 5], lines = (l, keep) => join(l.slice(1).map((p, i) => [l[i], p]).filter(keep).map(s => trim(s, sheet).filter((q, i, a) => a.findIndex(z => hyp(z, q) < .001) === i)).filter(s => s.length > 1));
     (o.lines || []).forEach(l => lines(l, s => near(s[0]) || near(s[1])).forEach(p => put('DRAWING', p)));
-    roads.forEach(r => { const k = r[0] + '|' + r.at(-1); if (seen.has(k)) return; seen.add(k); lines(r.slice(0), s => near([(s[0][0] + s[1][0]) / 2, (s[0][1] + s[1][1]) / 2], 15)).forEach(l => { put('ROADS', l); if (r.name) say('ROADS', r.name, l[l.length >> 1]) }) });
+    const by15 = s => near([(s[0][0] + s[1][0]) / 2, (s[0][1] + s[1][1]) / 2], 15), street = [];
+    roads.forEach(r => { const k = r[0] + '|' + r.at(-1); if (seen.has(k)) return; seen.add(k); const x = box(r); if (x[0] < B[2] + 30 && x[2] > B[0] - 30 && x[1] < B[3] + 30 && x[3] > B[1] - 30) street.push(r); lines(r.slice(0), by15).forEach(l => { put('ROADS', l); if (r.name) say('ROADS', r.name, l[l.length >> 1]) }) });
+    // pieces outside the sheet aren't needed
+    const part = street.flatMap(r => r.slice(1).map((p, i) => Object.assign([r[i], p], { name: r.name }))).filter(s => { const x = box(s); return x[0] < B[2] + 30 && x[2] > B[0] - 30 && x[1] < B[3] + 30 && x[3] > B[1] - 30 });
+    roadEdges(part, k => o.road ? o.road(k) : ROAD[k][1]).forEach(l => lines(l, by15).forEach(p => put('ROAD-EDGES', p)));
     const k = LEVELS.contours(B, [B[2], B[3]], S.z, zero, Math.max(B[2] - B[0], B[3] - B[1]), o.gap);
     const major = o.gap < 1 ? Math.round(1 / o.gap) : 5;
     for (const m in k.by) join(k.by[m].filter(s => near(s[0]))).forEach(l => { if (l.length < 4) return; put('CONTOURS', l, { w: !(m % major) }); if (!(m % major) && l.length > 12) say('CONTOURS', o.zero == null ? (m * o.gap).toFixed(2) : sign(m * o.gap), l[l.length >> 1]) });
@@ -187,5 +251,5 @@ window.TOPO = (() => {
     if (d.levels) para(d.levels, 10, true); para(d.footer || '', 9);
     return pdf(pages.map(p => p.join('\n')), W, H);
   }
-  return { build, toVec, toDXF, toPDF, page, quotePDF, notes, circle, NOTE, CREDIT };
+  return { ROAD, hard, size, build, toVec, toDXF, toPDF, page, quotePDF, notes, circle, NOTE, CREDIT };
 })();

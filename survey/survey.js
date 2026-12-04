@@ -22,7 +22,8 @@ const STEPS=['20','21','84','85','86'];
 const noPrices=p=>({...p,items:p.items.map(({treePrice,...i})=>i)}),treePrices=p=>Object.fromEntries(p.items.filter(i=>i.treePrice).map(i=>[i.id,i.treePrice]));
 
 // ---------- save and share (works offline, sends when back in signal)
-function save(){remember();LS.set('sv_projects',projects);if(P&&!queue.includes(P.id))queue.push(P.id);LS.set('sv_queue',queue);clearTimeout(save.t);save.t=setTimeout(()=>(ready?flush():sess&&navigator.onLine?load():Promise.resolve()).catch(()=>{}),1200)}
+const follows=()=>{if(P&&!draw)P.items.forEach(w=>{if(!w.from)return;const s=P.items.find(i=>i.id===w.from);if(s)w.pts=s.pts.map(p=>[...p]);else delete w.from})};
+function save(){follows();remember();LS.set('sv_projects',projects);if(P&&!queue.includes(P.id))queue.push(P.id);LS.set('sv_queue',queue);clearTimeout(save.t);save.t=setTimeout(()=>(ready?flush():sess&&navigator.onLine?load():Promise.resolve()).catch(()=>{}),1200)}
 let sending=false;
 async function flush(){if(sending||!ready||!navigator.onLine)return;sending=true;
  try{while(queue.length){const id=queue[0],p=projects.find(x=>x.id===id),sent=JSON.stringify(p);
@@ -59,7 +60,7 @@ const kv=k=>new Promise(res=>{try{const r=indexedDB.open('sitepack',1);r.onupgra
  r.onsuccess=()=>{const q=r.result.transaction('kv','readonly').objectStore('kv').get(k);q.onsuccess=()=>{res(q.result);r.result.close()};q.onerror=()=>res(null)}}catch(e){res(null)}});
 async function picture(r){
  const cad=r.kind==='dwg'||r.kind==='dxf',v=cad?await kv('vec_'+r.id):null,b=cad?null:await kv('img_'+r.id);if(!v&&!b)return null;
- const src=v?DWGV.build(v):await createImageBitmap(b);if(/^topo-sheet/.test(r.file))['TREES','PLANTS','WORKS'].forEach(k=>{if(src.layers[k])src.layers[k].on=false}); // the survey draws these itself
+ const src=v?DWGV.build(v):await createImageBitmap(b);if(/^topo-sheet/.test(r.file))['TREES','PLANTS','WORKS','SURFACES'].forEach(k=>{if(src.layers[k])src.layers[k].on=false}); // the survey draws these itself
  const w=v?src.w:src.width,h=v?src.h:src.height,fit=4000/Math.max(w,h),k=v?fit:Math.min(1,fit);
  const c=document.createElement('canvas');c.width=w*k;c.height=h*k;const g=c.getContext('2d');g.scale(k,k);
  if(v){DWGV.render(g,src,{s:k,x:0,y:0},c.width,c.height);g.setTransform(1,0,0,1,0,0);DWGV.renderText(g,src,{s:k,x:0,y:0},c.width,c.height);g.setTransform(k,0,0,k,0,0)}else g.drawImage(src,0,0);
@@ -70,14 +71,14 @@ async function picture(r){
  return {url:c.toDataURL('image/png'),w,h,doc:v&&{minX:v.minX,maxY:v.maxY,unitM:v.unitM,topo:LEVELS.readTopo(v)}}}
 async function base(){if(map)map.remove();ppm=doc=fd=null;walls=[];lv=false;renderLevels.change=false;near.k='';$('hint').textContent='';
  src=tiles=null;houses=[];sheets=(await kv('sheets'))||[];const rev=sheets.flatMap(s=>s.revs).find(r=>r.id===P.drawing),v=rev&&/^d(wg|xf)$/.test(rev.kind)?await kv('vec_'+rev.id):null;let d=null;
- if(v){src=DWGV.build(v);if(/^topo-sheet/.test(rev.file))['TREES','PLANTS','WORKS'].forEach(k=>{if(src.layers[k])src.layers[k].on=false}); // the survey draws these itself
+ if(v){src=DWGV.build(v);if(/^topo-sheet/.test(rev.file))['TREES','PLANTS','WORKS','SURFACES'].forEach(k=>{if(src.layers[k])src.layers[k].on=false}); // the survey draws these itself
   d={w:v.w,h:v.h,doc:{minX:v.minX,maxY:v.maxY,unitM:v.unitM,topo:LEVELS.readTopo(v)}}}else if(rev&&!/^d(wg|xf)$/.test(rev.kind))d=await picture(rev);if(d)doc=d.doc;overlay=null;
  if(P.drawing){map=L.map('map',{crs:L.CRS.Simple,minZoom:-14,maxZoom:8,zoomSnap:.25,attributionControl:false});
   if(d){const b=[[-d.h,0],[0,d.w]];tiles=src?drawingLayer(src,rev):L.imageOverlay(d.url,b);map.fitBounds(b);tiles.addTo(map);ppm=rev.ppm;if(!ppm)$('hint').textContent='This drawing has no scale. Set it in Site Pack (Scale), then come back.'}
   else{map.setView([0,0],0);$('hint').textContent='This drawing isn’t on this device yet. Open it once in Site Pack, then come back.'}}
  else{map=L.map('map').setView(P.site||[54.38,-2.91],P.site?19:13);tiles=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   const pts=P.items.flatMap(i=>i.pts);if(pts.length)map.fitBounds(L.latLngBounds(pts),{maxZoom:20,padding:[40,40]})}
- baseOn();renderLayers();ghost=L.layerGroup().addTo(map);map.on('mousemove',follow);group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()})}
+ baseOn();under=null;showSat();renderLayers();ghost=L.layerGroup().addTo(map);map.on('mousemove',follow);group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()})}
 
 // ---------- measuring (metres)
 const flat=pts=>{if(P.drawing)return ppm?pts.map(p=>[p[1]/ppm,p[0]/ppm]):null;const R=6371008.8,r=Math.PI/180,c=Math.cos(pts[0][0]*r);return pts.map(p=>[R*p[1]*r*c,R*p[0]*r])};
@@ -99,7 +100,7 @@ function cost(i){const own=STAGES.indexOf(i.stage);
  const amount=step?CALC.steps(it,{treadArea:qty,riserMm:i.riserMm||170,width:i.width,risers:i.risers}):CALC.p2(qty*it.price);
  const digs=CALC.digs(it),dug=!digs?0:it.measure_type==='volume'?qty:it.measure_type==='area'?qty*(+i.digMm||0)/1000:+i.digM3||0;
  return{stage:own<0?STAGE_OF[it.category]??2:own,name:it.name,qty:CALC.p2(qty),unit:unit(it.unit),price:step?null:it.price,amount:qty>0&&!(see()&&it.price==null)?amount:null,noPrice:see()&&it.price==null,dug,spec:it.specification,digs,covered:it.includes_skip_disposal}}
-const all=()=>P.items.flatMap(i=>[{id:i.id,tall:i.tall,...cost(i)},...(rail(i)?[{id:i.id,...railCost(i)}]:[])]); // high decks bring their handrail
+const all=()=>P.items.filter(i=>i.kind!=='surface').flatMap(i=>[{id:i.id,tall:i.tall,...cost(i)},...(rail(i)?[{id:i.id,...railCost(i)}]:[])]); // high decks bring their handrail
 const vat=()=>P.type==='residential'&&ctx.vatRegistered?1+ctx.vatPct/100:1;
 const seen=a=>see()?gbp(CALC.p2(a*vat())):'';
 function build(){const L=all(),out=L.filter(l=>l.amount);const z=ctx.zones.find(x=>x.id===P.zone);
@@ -111,8 +112,9 @@ function build(){const L=all(),out=L.filter(l=>l.amount);const z=ctx.zones.find(
 const MSG={area:'Tap round the edge',line:'Tap along the line',point:'Tap each spot'},MIN={area:3,line:2,point:1};
 const spreadOf=i=>i.band==='tree'?+i.spread||5:CALC.BANDS[i.band].spread; // real diameter in metres
 const pxPerM=()=>P.drawing?(ppm||1)*2**map.getZoom():256*2**map.getZoom()/(40075016.686*Math.cos(map.getCenter().lat*Math.PI/180));
-function stopDraw(){draw=null;if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
-function startDraw(d,msg){cancelDraw();draw=d;if(d.kind==='shape')findHouses();map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
+const tracing=()=>!!draw&&!!draw.item&&draw.item.kind==='surface',clear=()=>{if(src&&tiles)tiles.redraw()}; // contours, levels and trees are hidden while tracing
+function stopDraw(){const was=tracing();draw=null;if(was)clear();if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
+function startDraw(d,msg){cancelDraw();draw=d;if(tracing())clear();if(d.kind==='shape')findHouses();map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
 function cancelDraw(){if(!draw)return;const d=draw;stopDraw();if(d.stop)d.stop();if(d.kind!=='shape')return;
  if(d.isNew){P.items=P.items.filter(x=>x!==d.item);sel=null}else d.item.pts=d.before;save()}
 $('addPlant').onclick=()=>startDraw({kind:'plant'},'Tap to place');
@@ -132,14 +134,17 @@ function tapMap(e){const p=[e.latlng.lat,e.latlng.lng];if(!draw){if(lv)probe(p);
  const px=spreadOf(i)*pxPerM();if(px<20)map.setView(p,Math.min(map.getMaxZoom(),Math.ceil(map.getZoom()+Math.log2(20/px))),{animate:false})} // too far out to see it
 function paint(){if(!group||!P)return;group.clearLayers();
  P.items.forEach(i=>{if(!i.pts.length)return;let s;const on=i.id===sel;if(!on&&off.has(layerOf(i)))return;
-  if(i.kind==='plant'){if(design&&i.action==='remove')return;
+  if(i.kind==='plant'){if(tracing()||design&&i.action==='remove')return;
    const shrink=design&&i.action==='renovate'?1-(ctx?ctx.shrinkPct[i.band]:30)/100:1,o={color:COLOR[i.action],weight:2};
    // same outline for every plant, so only the spread changes the size; the selected one is filled more strongly
    s=L.featureGroup([L.circle(i.pts[0],{...o,radius:spreadOf(i)/2*(P.drawing?ppm||1:1)*shrink,dashArray:i.action==='remove'?'6 5':null,fillOpacity:on?.5:.2}),L.circleMarker(i.pts[0],{...o,radius:2,fillOpacity:1})]);
    const t=design||i.action==='existing'?i.name:ACTION[i.action]+(i.name?': '+i.name:'');if(t&&!off.has('Names'))s.getLayers()[0].bindTooltip(esc(t),{permanent:true,direction:'bottom',className:'plabel'})}
+  else if(i.kind==='surface'){const o={color:'#7b3fb0',weight:on?5:3,fillOpacity:.2,dashArray:i.guess?'8 7':null},now=draw&&draw.item===i;s=L.featureGroup([L.polygon(i.pts,o),...(now?i.pts.map(p=>L.circleMarker(p,{...o,radius:6,dashArray:null})):[])]);
+   if(!now)s.getLayers()[0].bindTooltip(i.guess?'Suggested – confirm':`${i.surface||'Surface'} ${CALC.p2(area(i.pts))} m²`,{permanent:true,direction:'center',className:'plabel'})}
+  else if(i.from&&!on&&!off.has('Surfaces'))return; // drawn as its surface
   else{const k=shape(i),o={color:'#1769aa',weight:on?5:3,fillOpacity:.2},dots=()=>i.pts.map(p=>L.circleMarker(p,{...o,radius:6}));
    s=L.featureGroup(k==='point'?dots():[k==='line'?L.polyline(i.pts,o):L.polygon(i.pts,o),...(draw&&draw.item===i?dots():[]),...(on&&i.deck&&!(draw&&draw.item===i)?corners(i):[])])}
-  s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group);if(on&&!draw&&fine.matches)grips(i,s)});
+  s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group);if(on&&!draw&&fine.matches&&!i.from)grips(i,s)});
  if(P.sheet&&P.sheet.pts.length&&(!off.has('Boundary')||draw)){const o={color:'#d0021b',weight:2,dashArray:'8 5',fill:false,interactive:false};L.polygon(P.sheet.pts,o).addTo(group);if(draw&&draw.item===P.sheet)P.sheet.pts.forEach(p=>L.circleMarker(p,{...o,radius:6,dashArray:null}).addTo(group))}
  if(draw&&draw.kind==='at'&&walls.length){const c=map.getCenter(),o=back([c.lat,c.lng]);walls.forEach(b=>L.polygon(b.map(o),{color:'#fff',weight:2,dashArray:'5 4',fill:false,interactive:false}).addTo(group))}
  const spot=(p,t,c)=>L.marker(p,{icon:icon(t,c),interactive:false}).addTo(group);if(fd&&fd.door)spot(fd.door,'0.00','door');if(fd&&fd.shots)fd.shots.forEach((x,n)=>spot(x.p,n+1,''))}
@@ -274,24 +279,26 @@ let busy='';
 function sheetPanel(){const s=PS(),f=(k,l)=>field(k,l,s[k],N),o=P.over,b='<button class="btn" type="button" data-t="close">‹ Levels</button><h3>Topo sheet</h3>';
  if(!ctx||!ctx.topoSheets)return b+`<p>Topo sheets are part of the premium plan${ctx&&ctx.topoPrice?`, or ${gbp(ctx.topoPrice)} for one site`:''}.</p>`;
  if(busy)return b+`<p>${busy}</p>`;
- const A=s.pts.length>2,list=cads();
+ const A=s.pts.length>2,list=cads(),R=TOPO.ROAD;
  return b+'<p>Draw round the property and the app makes the survey drawing: contours, levels, buildings, trees and roads.</p>'+
  `<button class="btn ${A?'':'pri'} wide" type="button" data-t="draw">${A?`Boundary drawn ✓ ${CALC.p2(area(s.pts))} m². Tap to redraw`:'Draw the boundary on the map'}</button>`+
  (list.length&&!P.drawing?pick('over','Architect’s drawing to use with it',opt('','None',o&&o.rev)+list.map(([v,t])=>opt(v,t,o&&o.rev)).join(''))+(o?`<p class="note">${o.err==null?'On the national grid, so it’s placed exactly.':`Lined up from two points. Fit error ${Math.round(o.err*1000)} mm.`} Its levels are used before LiDAR.</p>${o.err==null?'':'<button class="btn" type="button" data-t="align">Line it up again</button>'}`:''):'')+
  `<div class="row">${f('buffer','Extra round the edge (m)')}${f('gap','Contours every (m)')}</div><div class="row">${f('every','Spot levels every (m)')}${f('check','Flag drawing and LiDAR differences over (m)')}</div>`+
+ `<details><summary>Road widths</summary><p class="note">OS data only has the middle of each road, so its edges are drawn from these widths. Check them on the satellite underlay.</p><div class="row">${Object.keys(R).map(k=>field('w'+k,R[k][0]+' (m)',s['w'+k]??R[k][1],N)).join('')}</div></details>`+
  (P.ffl?'':'<p class="need">No floor level set yet, so heights will be in metres above sea level.</p>')+
  `<button class="btn pri wide" type="button" data-t="build"${A?'':' disabled'}>${s.rev?'Build it again':'Build the topo sheet'}</button>`+
- (s.rev?`<div class="card"><b>Topo sheet ready</b><p class="note">${esc(s.told||'')}</p><a class="btn pri wide" href="../site-pack/index.html">Open in Site Pack</a>${P.drawing===s.rev?'<button class="btn wide" type="button" data-t="map">Survey on the satellite map</button>':'<button class="btn wide" type="button" data-t="sheet">Survey on the sheet</button>'}<div class="row"><button class="btn f" type="button" data-t="pdf">PDF</button><button class="btn f" type="button" data-t="dxf">DXF</button></div></div>`:'')+
+ (s.rev?`<div class="card"><b>Topo sheet ready</b><p class="note">${esc(s.told||'')}</p><a class="btn pri wide" href="../site-pack/index.html">Open in Site Pack</a>${P.drawing===s.rev?'<button class="btn wide" type="button" data-t="map">Survey on the satellite map</button>':'<button class="btn wide" type="button" data-t="sheet">Survey on the sheet</button>'}<div class="row"><button class="btn f" type="button" data-t="pdf">PDF</button><button class="btn f" type="button" data-t="dxf">DXF</button></div><button class="btn wide" type="button" data-t="hard">Suggest hard surfaces (experimental)</button></div>`:'')+
  `<p class="note">${TOPO.NOTE} ${TOPO.CREDIT}</p>`}
 // Plants and works as they are now
 function liveShapes(shown){const out=[],h=.6;P.items.forEach(i=>{if(!i.pts.length||shown&&off.has(layerOf(i)))return;const q=i.pts.map(xy);if(!q[0])return;
  if(i.kind==='plant'){if(shown&&design&&i.action==='remove')return;const small=shown&&design&&i.action==='renovate'?1-(ctx?ctx.shrinkPct[i.band]:30)/100:1;const l=raw(i)?'TREES':'PLANTS',t=(i.action==='existing'||shown&&design?'':ACTION[i.action]+': ')+(i.name||(i.tall?i.tall+' m':'')),o=l==='PLANTS'&&i.action!=='existing'?{colour:COLOR[i.action]}:{};
   out.push({l,p:TOPO.circle(q[0],spreadOf(i)/2*small),c:true,...o},{l,p:TOPO.circle(q[0],.15,6),c:true,...o});if(t)out.push({l,t,at:[q[0][0]+.3,q[0][1]-.8],h,...o});return}
+ if(i.kind==='surface'){if(i.guess||q.length<3)return;const m=[0,1].map(k=>q.reduce((s,p)=>s+p[k],0)/q.length);out.push({l:'SURFACES',p:q,c:true,w:true},{l:'SURFACES',t:`${i.surface||'Surface'} ${size(i).join(' ')}`,at:[m[0]-2,m[1]],h});return}
  const k=shape(i),c=cost(i);(k==='point'?q.map(p=>({l:'WORKS',p:TOPO.circle(p,.3,8),c:true})):[{l:'WORKS',p:q,c:k==='area',w:true}]).forEach(s=>out.push(s));out.push({l:'WORKS',t:`${c.name} ${size(i).join(' ')}`,at:q[0],h})});return out}
 async function compute(trees){const s=PS(),o=P.over,v=o&&await vecOf(o.rev);let spots=P.ffl&&P.ffl.how==='topo'?P.ffl.spots:null,lines=null;const local=!!spots;
  if(v){const t=LEVELS.readTopo(v).spots.map(p=>[...turn(o.T,p),p[2]]);if(t.length)spots=t;lines=v.groups.filter(g=>v.layers[g.layer]&&v.layers[g.layer].on).flatMap(g=>g.lines.map(l=>{const q=[];for(let i=0;i<l.length;i+=2)q.push(turn(o.T,real(v,l[i],l[i+1])));return q}))}
  const num=(k,d,lo)=>Math.max(lo,+s[k]||d);
- return TOPO.build({pts:s.pts.map(en),buffer:s.buffer===''?10:Math.min(100,+s.buffer),gap:num('gap',.25,.05),every:num('every',5,1),check:num('check',.3,.01),zero:P.ffl?P.ffl.level:null,local,spots,lines,trees})}
+ return TOPO.build({pts:s.pts.map(en),buffer:s.buffer===''?10:Math.min(100,+s.buffer),gap:num('gap',.25,.05),every:num('every',5,1),check:num('check',.3,.01),zero:P.ffl?P.ffl.level:null,local,spots,lines,trees,road:k=>Math.min(30,+s['w'+k]||TOPO.ROAD[k][1])})}
 const datum=()=>P.ffl?`Levels are in metres from the finished floor level (0.00 = ${P.ffl.level.toFixed(2)} m ${P.ffl.how==='topo'?'on the topo survey':'above sea level'}). Floor level: ${HOW[P.ffl.how][0]}.${unsure()?' '+unsure()+'.':''}`:'Levels are in metres above sea level (approximate).';
 const labels=()=>[`${P.name}. ${datum()}`,TOPO.NOTE,TOPO.CREDIT];
 // Site Pack keeps its drawings on this phone, and shares them next time it's opened
@@ -341,8 +348,42 @@ async function sheetClick(t){const s=PS();
  else if(t==='draw'){startDraw({kind:'shape',item:s,before:s.pts,done:()=>{save();tab('levels');render()}},MSG.area);s.pts=[];paint()}
  else if(t==='align')align(P.over.rev)
  else if(t==='build')buildSheet()
+ else if(t==='hard')suggest().catch(x=>toast('Nothing suggested: '+x.message))
  else if(t==='map'||t==='sheet'){if(!await moveBase(t==='map'?'':s.rev))toast('This sheet isn’t on this device yet. Open it once in Site Pack.');render()}
  else saveSheet(t)}
+
+// ---------- surfaces: traced over the satellite picture, then priced with + Work if wanted
+const SURF=['Tarmac','Block paving','Flags','Gravel','Resin','Concrete','Decking'];
+function trace(){if(onGrid()&&!sat)setSat(true);const i={id:uid('s'),kind:'surface',shape:'area',surface:'',pts:[],stage:''};startDraw({kind:'shape',item:i,isNew:true},'Tap round the surface');P.items.push(i);sel=i.id;tab('items');render()}
+$('addSurf').onclick=trace;
+function surfPanel(i){const back='<button class="btn" type="button" data-do="list">‹ All items</button>',size=`<p class="total">${measured(i)}</p>`;
+ if(draw&&draw.item===i)return`<h3>Trace the surface</h3><p>Tap round the driveway, patio or path, then tap <b>Finish</b>.</p>${size}`;
+ if(i.guess)return back+`<h3>Suggested – confirm</h3><p>This ground is flat and smooth, so it may be a hard surface. It could also be a lawn. Check it on the satellite picture.</p>${size}<button class="btn pri wide" type="button" data-do="yes">Yes, it’s a hard surface</button><button class="btn warn wide" type="button" data-do="del">No, remove it</button>`;
+ const on=P.items.filter(w=>w.from===i.id);
+ return back+`<h3>What is it made of?</h3><div class="seg">${SURF.map(t=>`<button class="btn ${i.surface===t?'on':''}" type="button" data-surf="${t}">${t}</button>`).join('')}</div>${size}<button class="btn pri wide" type="button" data-do="price">Price work on this</button><p class="note">Pressure washing, resurfacing and so on. It uses this area.</p>`+
+ on.map(w=>{const c=cost(w);return`<button class="item" type="button" data-id="${esc(w.id)}"><span>${esc(c.name)}</span><b class="${c.amount==null?'need':''}">${c.amount==null?'To finish':seen(c.amount)}</b></button>`}).join('')+
+ '<div class="row"><button class="btn" type="button" data-do="move">Redraw</button><button class="btn warn" type="button" data-do="del">Delete</button></div>'}
+const surfList=()=>{const s=P.items.filter(i=>i.kind==='surface');return s.length?'<h3 style="margin-top:0">Surfaces</h3>'+s.map(i=>`<button class="item" type="button" data-id="${esc(i.id)}"><span>${esc(i.surface||'Surface')}<br><span class="note">${measured(i)}</span></span><b class="${i.guess?'need':''}">${i.guess?'Suggested – confirm':'›'}</b></button>`).join('')+'<h3>Plants and works</h3>':''};
+const workItem=s=>({id:uid('w'),kind:'work',shape:s,code:'',pts:[],height:'',depthMm:'',amount:'',amountUnit:'m3',risers:'',riserMm:170,width:'',digMm:'',digM3:'',stage:''});
+async function suggest(){const p=P,q=P.sheet.pts.map(en),b=[0,1].map(k=>(Math.min(...q.map(x=>x[k]))+Math.max(...q.map(x=>x[k])))/2),r=Math.max(...q.map(x=>Math.hypot(x[0]-b[0],x[1]-b[1])))+30;
+ if(!await LEVELS.load(q,10))throw new Error('the ground heights need signal the first time');const list=await LEVELS.buildings(b,r);if(P!==p)return;
+ const put=P.drawing?back():LEVELS.ungrid,mine=P.items.filter(i=>i.kind==='surface'&&!i.guess&&i.pts.length>2).map(i=>i.pts.map(en)),mid=s=>[0,1].map(k=>s.reduce((t,x)=>t+x[k],0)/s.length);
+ const got=TOPO.hard(q,list).filter(s=>!mine.some(m=>LEVELS.inside(m,mid(s))||LEVELS.inside(s,mid(m))));
+ P.items=P.items.filter(i=>!i.guess).concat(got.map(s=>({id:uid('s'),kind:'surface',shape:'area',surface:'',guess:1,pts:s.map(x=>put(x)),stage:''})));
+ save();sel=null;if(got.length){if(onGrid()&&!sat)setSat(true);tab('items')}render();toast(got.length?`${got.length} suggested. Tap each one to confirm or remove it.`:'No likely hard surfaces found')}
+
+// Satellite picture under a drawing that's on the national grid. Each piece is turned to fit the drawing.
+let sat=LS.get('sv_sat',false),under=null;const onGrid=()=>!!src&&LEVELS.isGrid(real(src,0,src.h));
+const pics=new Map(),pic=u=>{if(!pics.has(u)){pics.set(u,new Promise(ok=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>{pics.delete(u);ok(null)};i.src=u}));if(pics.size>120)pics.delete(pics.keys().next().value)}return pics.get(u)};
+const satLayer=v=>new (L.GridLayer.extend({createTile(c,done){const t=document.createElement('canvas'),S=2**c.z,k=Math.min(2,Math.ceil(devicePixelRatio||1));t.width=t.height=256*k;
+ const ll=[[0,0],[1,0],[0,1]].map(([i,j])=>L.latLng(LEVELS.ungrid(real(v,(c.x+i)*256/S,(c.y+j)*256/S)))),z=Math.min(19,Math.round(Math.log2(156543*Math.cos(ll[0].lat*Math.PI/180)*S*k/v.unitM)));
+ if(z<9){setTimeout(()=>done(null,t));return t}
+ const [a,b,d]=ll.map(p=>L.CRS.EPSG3857.latLngToPoint(p,z)),ux=(b.x-a.x)/256,uy=(b.y-a.y)/256,vx=(d.x-a.x)/256,vy=(d.y-a.y)/256,D=ux*vy-vx*uy,e=L.point(b.x+d.x-a.x,b.y+d.y-a.y),B=L.bounds([a,b,d,e]),jobs=[];
+ for(let x=Math.floor(B.min.x/256);x<=Math.floor(B.max.x/256);x++)for(let y=Math.floor(B.min.y/256);y<=Math.floor(B.max.y/256);y++)jobs.push(pic(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`).then(i=>[i,x*256-a.x,y*256-a.y]));
+ Promise.all(jobs).then(l=>{const g=t.getContext('2d');g.setTransform(k*vy/D,-k*uy/D,-k*vx/D,k*ux/D,0,0);l.forEach(([i,x,y])=>i&&g.drawImage(i,x,y,256.6,256.6));done(null,t)});return t}}))({minZoom:-14,maxZoom:12,noWrap:true,keepBuffer:1,zIndex:0,opacity:.8,bounds:[[-v.h,0],[0,v.w]],attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
+function showSat(){const ok=onGrid(),b=$('dSat');b.hidden=!ok;b.setAttribute('aria-pressed',sat);if(under){under.remove();under=null;if(map.attributionControl)map.attributionControl.remove()}
+ if(ok&&sat){under=satLayer(src).addTo(map);L.control.attribution({prefix:false}).addTo(map)}if(src&&tiles)tiles.redraw()}
+function setSat(v){sat=v;LS.set('sv_sat',v);showSat();renderLayers()}
 
 // ---------- design mode: layers, snapping, undo and shortcuts. Same page as the phone; wider screens show more of it.
 const fine=matchMedia('(pointer:fine)'),desk=matchMedia('(min-width:1200px)');
@@ -350,8 +391,8 @@ let snapOn=LS.get('sv_snap',true),off=new Set(LS.get('sv_off',[])),src=null,tile
 // Drawings are drawn in pieces, only the part on screen, so big ones stay sharp without filling the phone's memory
 function drawingLayer(v,r){const topo=/^topo-sheet/.test(r.file),marks=(r.marks||{}).cad||[];
  const parts=v.data.groups.map(g=>({g,box:g.lines.map(l=>{let a=1e12,b=1e12,c=-1e12,d=-1e12;for(let i=0;i<l.length;i+=2){if(l[i]<a)a=l[i];if(l[i]>c)c=l[i];if(l[i+1]<b)b=l[i+1];if(l[i+1]>d)d=l[i+1]}return[a,b,c,d]})}));
- const shown=n=>v.layers[n]&&v.layers[n].on&&!off.has('L:'+n);
- const paintTile=(t,k,c)=>{const S=2**c.z,x0=c.x*256/S,y0=c.y*256/S,w=256/S,m=4/S,g=t.getContext('2d');g.setTransform(k*S,0,0,k*S,-x0*S*k,-y0*S*k);g.fillStyle='#fff';g.fillRect(0,0,v.w,v.h);g.lineJoin='round';
+ const shown=n=>v.layers[n]&&v.layers[n].on&&!off.has('L:'+n)&&!(topo&&tracing()&&/CONTOURS|LEVELS/.test(n));
+ const paintTile=(t,k,c)=>{const S=2**c.z,x0=c.x*256/S,y0=c.y*256/S,w=256/S,m=4/S,g=t.getContext('2d');g.setTransform(k*S,0,0,k*S,-x0*S*k,-y0*S*k);if(!under){g.fillStyle='#fff';g.fillRect(0,0,v.w,v.h)}g.lineJoin='round';
   parts.forEach(({g:q,box})=>{if(!shown(q.layer))return;g.beginPath();let any=0;box.forEach((b,n)=>{if(b[0]>x0+w+m||b[2]<x0-m||b[1]>y0+w+m||b[3]<y0-m)return;any=1;const l=q.lines[n];g.moveTo(l[0],l[1]);for(let i=2;i<l.length;i+=2)g.lineTo(l[i],l[i+1])});
    if(any){g.strokeStyle=q.color;g.lineWidth=(topo&&q.layer==='BUILDINGS'?2.2:1.1)/S;g.stroke()}});
   const d=1.6/S;if(v.points.length<30000)v.points.forEach(p=>{if(p.x>x0-m&&p.x<x0+w+m&&p.y>y0-m&&p.y<y0+w+m&&shown(p.layer)){g.fillStyle=p.color;g.fillRect(p.x-d/2,p.y-d/2,d,d)}});
@@ -364,7 +405,7 @@ function drawingLayer(v,r){const topo=/^topo-sheet/.test(r.file),marks=(r.marks|
 // Nearest corner of a shape, drawing line or building to the mouse
 function snapTo(ll,not){if(!snapOn||!fine.matches)return null;const c=map.latLngToContainerPoint(ll),own=draw&&draw.item;let best=null,bd=13;
  const look=p=>{const d=map.latLngToContainerPoint(p).distanceTo(c);if(d<bd){bd=d;best=p}};
- P.items.forEach(i=>{if(i!==not&&i.kind==='work')(i===own?i.pts.slice(0,1):i.pts).forEach(look)});houses.forEach(look);if(P.sheet&&P.sheet!==own)P.sheet.pts.forEach(look);
+ P.items.forEach(i=>{if(i!==not&&i.kind!=='plant'&&!i.guess&&!i.from)(i===own?i.pts.slice(0,1):i.pts).forEach(look)});houses.forEach(look);if(P.sheet&&P.sheet!==own)P.sheet.pts.forEach(look);
  if(src){const q=DWGV.snap(src,ll.lng,-ll.lat,13/2**map.getZoom());if(q)look([-q[1],q[0]])}
  return best&&[best[0],best[1]]}
 function follow(e){if(!ghost)return;ghost.clearLayers();if(!draw||draw.kind!=='shape'||!fine.matches)return;
@@ -373,7 +414,7 @@ function follow(e){if(!ghost)return;ghost.clearLayers();if(!draw||draw.kind!=='s
  if(a&&shape(draw.item)!=='point')L.polyline([a,p],{color:'#1769aa',dashArray:'6 5',weight:2,interactive:false}).bindTooltip(len([a,p]).toFixed(2)+' m',{permanent:true,direction:'center',className:'plabel'}).addTo(ghost)}
 function findHouses(){houses=[];if(P.drawing||!fine.matches)return;const c=map.getCenter(),q=LEVELS.grid([c.lat,c.lng]),id=P.id;if(LEVELS.isGrid(q))LEVELS.buildings(q,120).then(l=>{if(P&&P.id===id)houses=l.flatMap(b=>b.map(LEVELS.ungrid))}).catch(()=>{})}
 // Corners of the chosen item can be dragged with a mouse
-function grips(i,s){const L0=s.getLayers();i.pts.forEach((p,n)=>L.marker(p,{draggable:true,icon:L.divIcon({className:'grip',iconSize:[14,14]})}).on('drag',e=>{const l=e.target.getLatLng();i.pts[n]=i.kind==='work'&&snapTo(l,i)||[l.lat,l.lng];
+function grips(i,s){const L0=s.getLayers();i.pts.forEach((p,n)=>L.marker(p,{draggable:true,icon:L.divIcon({className:'grip',iconSize:[14,14]})}).on('drag',e=>{const l=e.target.getLatLng();i.pts[n]=i.kind!=='plant'&&snapTo(l,i)||[l.lat,l.lng];
   if(i.kind==='plant')L0.forEach(x=>x.setLatLng(i.pts[0]));else if(shape(i)==='point')L0[n].setLatLng(i.pts[n]);else L0[0].setLatLngs(i.pts)}).on('dragend',()=>{delete i.auto;save();render()}).addTo(group))}
 
 // Undo and redo. Heights the app works out for itself don't count as a change.
@@ -387,16 +428,16 @@ const undo=()=>step(past.undo,past.redo),redo=()=>step(past.redo,past.undo);
 
 // Layers and exports
 function renderLayers(){const tick=(k,t)=>`<label class="lay"><input type="checkbox" data-h="${esc(k)}"${off.has(k)?'':' checked'}>${esc(t)}</label>`,topo=src&&src.layers.CONTOURS&&src.layers['SPOT-LEVELS'];
- $('v-layers').innerHTML=tick('Base',P.drawing?'Drawing':'Satellite picture')+tick('Existing','Existing plants')+tick('Renovate','Plants to renovate')+tick('Remove','Plants to remove')+tick('Works','Works')+tick('Names','Plant names')+(P.sheet&&P.sheet.pts.length?tick('Boundary','Boundary'):'')+
+ $('v-layers').innerHTML=tick('Base',P.drawing?'Drawing':'Satellite picture')+(onGrid()?`<label class="lay"><input type="checkbox" data-h="SAT"${sat?' checked':''}>Satellite underlay</label>`:'')+tick('Existing','Existing plants')+tick('Renovate','Plants to renovate')+tick('Remove','Plants to remove')+tick('Works','Works')+tick('Surfaces','Surfaces')+tick('Names','Plant names')+(P.sheet&&P.sheet.pts.length?tick('Boundary','Boundary'):'')+
  (src?'<h3>Drawing layers</h3>'+Object.values(src.layers).filter(l=>l.on).map(l=>tick('L:'+l.name,l.name)).join(''):'')+
  `<h3>Save this plan</h3><div class="row"><button class="btn f" type="button" data-x="pdf">PDF drawing</button><button class="btn f" type="button" data-x="dxf">DXF</button></div><p class="note">Saves the ${design?'design':'survey'} plan, as shown on the map.</p>`}
 const baseOn=()=>{if(tiles)tiles.setOpacity(off.has('Base')?0:1)};
-$('v-layers').onchange=e=>{const k=e.target.dataset.h;if(!k)return;e.target.checked?off.delete(k):off.add(k);LS.set('sv_off',[...off]);if(k==='Base')baseOn();else if(k.startsWith('L:'))tiles.redraw();else paint()};
+$('v-layers').onchange=e=>{const k=e.target.dataset.h;if(!k)return;if(k==='SAT')return setSat(e.target.checked);e.target.checked?off.delete(k):off.add(k);LS.set('sv_off',[...off]);if(k==='Base')baseOn();else if(k.startsWith('L:'))tiles.redraw();else paint()};
 $('v-layers').onclick=e=>{if(e.target.dataset.x)savePlan(e.target.dataset.x)};
-const layerOf=i=>i.kind==='plant'?ACTION[i.action]:'Works';
+const layerOf=i=>i.kind==='plant'?ACTION[i.action]:i.kind==='surface'?'Surfaces':'Works';
 async function savePlan(kind){const works=liveShapes(true).filter(s=>s.p||s.t);if(!works.length&&!src)return toast(ppm===null&&P.drawing?'This drawing has no scale yet. Set it in Site Pack.':'Nothing is drawn yet');
  try{let d,note='Check all sizes on site before ordering or building.',credit='';
-  if(P.sheet&&P.sheet.pts.length>2&&ctx&&ctx.topoSheets){d=await compute(false);note=credit=undefined}
+  if(P.sheet&&P.sheet.pts.length>2&&ctx&&ctx.topoSheets){d=await compute(false);d.shapes=d.shapes.filter(s=>!off.has("L:"+s.l));note=credit=undefined}
   else{const pts=works.flatMap(s=>s.p||[s.at]),v=src,shapes=[];let b=pts.length?[0,1].map(k=>Math.min(...pts.map(p=>p[k]))-8).concat([0,1].map(k=>Math.max(...pts.map(p=>p[k]))+8)):null;if(v&&kind==='dxf')b=null;else if(b)b=TOPO.page(b);
    if(v){const m=v.unitM,at=(x,y)=>real(v,x,y);if(!b){const [x,y]=at(0,v.h),[X,Y]=at(v.w,0);b=[x,y,X,Y]}const inB=p=>p[0]>=b[0]&&p[0]<=b[2]&&p[1]>=b[1]&&p[1]<=b[3],ok=n=>v.layers[n]&&v.layers[n].on&&!off.has('L:'+n)&&!off.has('Base');
     v.data.groups.forEach(g=>{if(ok(g.layer))g.lines.forEach(l=>{const q=[];for(let i=0;i<l.length;i+=2)q.push(at(l[i],l[i+1]));const z=[0,1].map(k=>Math.min(...q.map(p=>p[k]))).concat([0,1].map(k=>Math.max(...q.map(p=>p[k]))));if(z[0]<b[2]&&z[2]>b[0]&&z[1]<b[3]&&z[3]>b[1])shapes.push({l:'DRAWING',p:q})})});
@@ -415,8 +456,8 @@ function fit(){const p=P.items.flatMap(i=>i.pts).concat(P.sheet?P.sheet.pts:[]);
 function setSnap(v){snapOn=v;LS.set('sv_snap',v);$('dSnap').setAttribute('aria-pressed',v);if(ghost)ghost.clearLayers()}
 const panels=()=>{$('work').classList.toggle('full');map.invalidateSize()};
 const newShape=s=>{tab('items');sel='new';renderItems();$('v-items').querySelector(`[data-shape=${s}]`).click()};
-const KEYS={p:['Plant',()=>$('addPlant').click()],a:['Draw area',()=>newShape('area')],l:['Draw line',()=>newShape('line')],o:['Place points',()=>newShape('point')],d:['Survey or design plan',()=>plan(!design)],s:['Snapping on or off',()=>{setSnap(!snapOn);toast('Snapping '+(snapOn?'on':'off'))}],f:['Fit to screen',()=>fit()],h:['Hide or show the panels',()=>panels()]};
-$('dt').onclick=e=>{const b=e.target.closest('button');if(!b)return;({dUndo:undo,dRedo:redo,dFit:fit,dFull:panels,dSnap:()=>setSnap(!snapOn),dKeys:()=>{$('keys').hidden=!$('keys').hidden}})[b.id]()};
+const KEYS={p:['Plant',()=>$('addPlant').click()],a:['Draw area',()=>newShape('area')],l:['Draw line',()=>newShape('line')],o:['Place points',()=>newShape('point')],t:['Trace a surface',()=>trace()],u:['Satellite underlay',()=>{if(onGrid())setSat(!sat)}],d:['Survey or design plan',()=>plan(!design)],s:['Snapping on or off',()=>{setSnap(!snapOn);toast('Snapping '+(snapOn?'on':'off'))}],f:['Fit to screen',()=>fit()],h:['Hide or show the panels',()=>panels()]};
+$('dt').onclick=e=>{const b=e.target.closest('button');if(!b)return;({dUndo:undo,dRedo:redo,dFit:fit,dFull:panels,dSnap:()=>setSnap(!snapOn),dSat:()=>setSat(!sat),dKeys:()=>{$('keys').hidden=!$('keys').hidden}})[b.id]()};
 $('keys').innerHTML='<b>Keys</b>'+Object.entries(KEYS).map(([k,v])=>`<span><kbd>${k.toUpperCase()}</kbd>${v[0]}</span>`).join('')+'<span><kbd>Enter</kbd>Finish</span><span><kbd>Esc</kbd>Cancel</span><span><kbd>Delete</kbd>Delete the chosen item</span><span><kbd>Ctrl Z</kbd>Undo</span><span><kbd>Ctrl Y</kbd>Redo</span><span>Scroll to zoom. Drag an item’s corners to change it.</span>';
 $('keys').onclick=()=>{$('keys').hidden=true};
 addEventListener('keydown',e=>{if(!P||$('work').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='checkbox')return;const k=e.key.toLowerCase();let go;
@@ -474,8 +515,9 @@ function workSteps(i){const back='<button class="btn" type="button" data-do="lis
  if(!wtype)return back+size+'<h3>2. Choose the work type</h3>'+types.map(t=>big(`data-type="${esc(t)}"`,t)).join('')+'<div class="row"><button class="btn warn" type="button" data-do="del">Delete shape</button></div>';
  return`<button class="btn" type="button" data-do="types">‹ Work types</button>${size}<h3>3. Choose the item</h3>`+fits.filter(p=>CALC.workType(p)===wtype).map(p=>`<button class="item" type="button" data-code="${esc(p.code)}"><span>${esc(p.name)}</span><b>${!see()?esc(unit(p.unit)):p.price==null?'<span class="need">No price yet</span>':seen(p.price)+'/'+esc(unit(p.unit))}</b></button>`).join('')}
 function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
+ if(i&&i.kind==='surface'){$('v-items').innerHTML=surfPanel(i);return}
  if(sel==='new'||i&&i.kind==='work'&&!i.code){$('v-items').innerHTML=workSteps(i);return}
- if(!i){$('v-items').innerHTML=all().sort((a,b)=>!!a.raw-!!b.raw).map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.amount==null?'To finish':seen(l.amount)}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b> or <b>+ Work</b> on the map.</p>';return}
+ if(!i){$('v-items').innerHTML=surfList()+all().sort((a,b)=>!!a.raw-!!b.raw).map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.amount==null?'To finish':seen(l.amount)}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b>, <b>+ Work</b> or <b>+ Surface</b> on the map.</p>';return}
  const c=cost(i);let h='<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(i.kind==='plant')h+='<div class="pname"><div class="f"><label>Plant name<input data-k="name" id="pname" value="'+esc(i.name)+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing to search"></label><div class="drop" id="drop" hidden></div></div><label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-photo></label><label class="btn">Choose file<input type="file" accept="image/*" data-photo></label></div><div id="pres"></div>'+
   pick('band','Size (spread)',Object.entries(CALC.BANDS).map(([k,b])=>opt(k,b.label,i.band)).join(''))+
@@ -490,7 +532,7 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
   (bag?`<p class="note">${c.qty} bags = ${CALC.p2(CALC.bagsToM3(c.qty,ctx))} m³</p>`:'');
   if(isDeck(i))h+='<h3>Raised above the ground?</h3>'+(P.ffl?`<div class="row">${field('deckMm','Finished level (mm)',i.deckMm,N)}${pick('deckSide','Measured',opt('below','Below the floor',i.deckSide)+opt('above','Above the floor',i.deckSide))}</div><div id="dk">${deckInfo(i)}</div>`:big('data-do="levels"','Set the floor level first','Then type the deck’s finished level here'))}
  h+=pick('stage','Stage',opt('','Automatic ('+STAGES[cost({...i,stage:''}).stage]+')',i.stage)+STAGES.map(s=>opt(s,s,i.stage)).join(''))+
- `<div id="amt">${money(c)}</div><div class="row"><button class="btn" type="button" data-do="move">${i.kind==='plant'?'Move':'Redraw'}</button><button class="btn warn" type="button" data-do="del">Delete</button></div>`;
+ `<div id="amt">${money(c)}</div><div class="row">${i.from?`<button class="btn" type="button" data-id="${esc(i.from)}">See the surface</button>`:`<button class="btn" type="button" data-do="move">${i.kind==='plant'?'Move':'Redraw'}</button>`}<button class="btn warn" type="button" data-do="del">Delete</button></div>`;
  $('v-items').innerHTML=h}
 $('v-items').oninput=e=>{const i=P.items.find(x=>x.id===sel),k=e.target.dataset.k;if(!i||!k||e.target.tagName==='SELECT')return;delete i.auto;i[k]=e.target.value;if(k==='name'){if(i.name!==i.lib)delete i.lib;drop(i.name)}save();light()};
 // ---------- plant name: search the library, or identify from a photo
@@ -506,12 +548,15 @@ $('v-items').onchange=e=>{const i=P.items.find(x=>x.id===sel),k=e.target.dataset
  if(k&&e.target.tagName==='SELECT'){delete i.auto;i[k]=e.target.value;save();render()}};
 $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=P.items.find(x=>x.id===sel),D=b.dataset;
  if(D.id){cancelDraw();sel=D.id;wtype='';render()}
- else if(D.shape){const n={id:uid('w'),kind:'work',shape:D.shape,code:'',pts:[],height:'',depthMm:'',amount:'',amountUnit:'m3',risers:'',riserMm:170,width:'',digMm:'',digM3:'',stage:''};startDraw({kind:'shape',item:n,isNew:true},MSG[D.shape]);P.items.push(n);sel=n.id;render()}
+ else if(D.shape){const n=workItem(D.shape);startDraw({kind:'shape',item:n,isNew:true},MSG[D.shape]);P.items.push(n);sel=n.id;render()}
  else if(D.type){wtype=D.type;renderItems();$('v-items').scrollTop=0}
  else if(D.code){i.code=D.code;i.amountUnit=D.code==='88'?'':'m3';wtype='';save();render();$('v-items').scrollTop=0}
  else if(D.act){i.action=D.act;save();render()}
  else if(D.name!=null){namePlant(i,D.name);save();render()}
  else if(D.wall){const n=+D.wall,w=i.wall||[];i.wall=w.includes(n)?w.filter(x=>x!==n):[...w,n];save();render()}
+ else if(D.surf){i.surface=D.surf;save();render()}
+ else if(D.do==='yes'){delete i.guess;save();render()}
+ else if(D.do==='price'){const n={...workItem('area'),from:i.id};P.items.push(n);sel=n.id;wtype='';save();render();$('v-items').scrollTop=0}
  else if(D.do==='levels')tab('levels');
  else if(D.do==='types'){wtype='';renderItems()}
  else if(D.do==='list'){cancelDraw();sel=null;render()}
