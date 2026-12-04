@@ -249,7 +249,12 @@ window.TOPO = (() => {
       const l = d.lines.filter(x => x.stage === n); if (!l.length) return; room(60); para(name, 12, true); o.push(`0.18 0.37 0.24 RG 0.8 w ${M} ${(y + 8).toFixed(2)} m ${R} ${(y + 8).toFixed(2)} l S`); y -= 6;
       l.forEach(x => { room(44); right(gbp(x.shown), 10, true); right(`${x.qty} ${x.unit}${x.rate == null ? '' : ' @ ' + gbp(x.rate)}`, 8.5, false, R - 75); para(x.name, 10, true, 235); if (x.spec) para(x.spec, 8, false, 330); y -= 7 }); y -= 6;
     });
-    room(70); if (d.vat) { right('Total ex VAT ' + gbp(d.subtotal), 10); y -= 14; right('VAT ' + gbp(d.vat), 10); y -= 14 } y -= 6; right(`Total ${gbp(d.total)}${d.includesVat ? ' including VAT' : ''}`, 15, true); y -= 26;
+    if (d.lines.length || !d.maint) { room(70); if (d.vat) { right('Total ex VAT ' + gbp(d.subtotal), 10); y -= 14; right('VAT ' + gbp(d.vat), 10); y -= 14 } y -= 6; right(`Total ${gbp(d.total)}${d.includesVat ? ' including VAT' : ''}`, 15, true); y -= 26 }
+    if (d.maint) {
+      const m = d.maint, col = [R - 150, R - 75, R]; room(110); para('Maintenance', 12, true); y += 12 * 1.35; ['A visit', 'A month', 'A year'].forEach((t, i) => right(t, 8.5, true, col[i])); y -= 12 * 1.35; o.push(`0.18 0.37 0.24 RG 0.8 w ${M} ${(y + 8).toFixed(2)} m ${R} ${(y + 8).toFixed(2)} l S`); y -= 6;
+      m.lines.forEach(x => { room(44); [x.shown, x.month, x.year].forEach((v, i) => right(gbp(v), 10, true, col[i])); para(x.name, 10, true, 280); para(`${x.qty} ${x.unit}. ${x.spec}`, 8, false, 280); y -= 7 });
+      room(50); y -= 6; right(`${gbp(m.month)} a month${m.tax}`, 15, true); y -= 16; right(`${gbp(m.year)} a year${m.tax}`, 10); y -= 24;
+    }
     if (d.levels) para(d.levels, 10, true); para(d.footer || '', 9);
     return pdf(pages.map(p => p.join('\n')), W, H);
   }

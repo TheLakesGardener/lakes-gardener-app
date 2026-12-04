@@ -9,8 +9,8 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const unit=u=>String(u||'').replace('m2','m²').replace('m3','m³');
 const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const need=r=>{if(r.error)throw new Error(r.error.message);return r.data};
-const STAGES=['Clearance','Groundworks','Building and paving','Planting and lawns','Site costs'];
-const STAGE_OF={Clearance:0,Earthworks:1,Drainage:1,Services:1,Bases:1,Irrigation:1,'Soft landscaping':3,Planting:3,Lawns:3,Site:4,'Borders and planting':3,'Clearance and removal':0,'Drainage, irrigation, lighting and services':1,'Site costs':4};
+const STAGES=['Clearance','Groundworks','Building and paving','Planting and lawns','Site costs','Maintenance'];
+const STAGE_OF={Maintenance:5,Clearance:0,Earthworks:1,Drainage:1,Services:1,Bases:1,Irrigation:1,'Soft landscaping':3,Planting:3,Lawns:3,Site:4,'Borders and planting':3,'Clearance and removal':0,'Drainage, irrigation, lighting and services':1,'Site costs':4};
 const ACTION={existing:'Existing',renovate:'Renovate',remove:'Remove'},COLOR={existing:'#1fa845',renovate:'#f59f00',remove:'#e02020'};
 
 let sess=null,owner=false,ctx=LS.get('sv_ctx',null),prices={},list=[],customers=LS.get('sv_customers',[]);
@@ -55,7 +55,7 @@ $('projects').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.data
 $('newBtn').onclick=()=>{P={id:uid('sv'),name:'New survey',client:'',type:'residential',zone:'',ground:'normal',days:1,vehicles:1,deliveries:0,drawing:'',postcode:'',site:null,items:[]};projects.unshift(P);save();open(P.id)};
 $('back').onclick=()=>{cancelDraw();topoOn=false;P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
-async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];check=null;$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
+async function open(id){P=projects.find(p=>p.id===id);sel=null;issued=[];check=acc=null;$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
  tab('site');past={id,now:snapshot(),undo:[],redo:[],t:0};undoButtons();if(sess)PLANTS.load(sb);await base();plan(false);await tryPrices();render();checkAsk().catch(()=>{});
  if(sess&&owner&&navigator.onLine){const r=await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false});if(!r.error&&P&&P.id===id){issued=r.data;renderQuote()}}}
 
@@ -105,15 +105,21 @@ function cost(i){const own=STAGES.indexOf(i.stage);
  if(i.amount!==''&&i.amount!=null){const a=+i.amount;if(bulk&&i.amountUnit==='t')q.tonnes=a;else if(bulk&&i.amountUnit==='m3')q.m3=a;else q.area=q.length=q.count=a}
  const qty=CALC.quantity(it,q,ctx),step=STEPS.includes(it.code);
  const amount=step?CALC.steps(it,{treadArea:qty,riserMm:i.riserMm||170,width:i.width,risers:i.risers}):CALC.p2(qty*it.price);
+ if(isMaint(i)){const n=CALC.visits(i);return{stage:5,name:it.name,qty:CALC.p2(qty),unit:unit(it.unit),price:it.price,amount:qty>0&&n>0&&!(see()&&it.price==null)?amount:null,noPrice:see()&&it.price==null,dug:0,spec:[it.specification,planOf(i)].filter(Boolean).join(' '),maint:{n,plan:planOf(i),freq:i.freq,times:i.times,m1:i.m1,m2:i.m2}}}
  const digs=CALC.digs(it),dug=!digs?0:it.measure_type==='volume'?qty:it.measure_type==='area'?qty*(+i.digMm||0)/1000:+i.digM3||0;
  return{stage:own<0?STAGE_OF[it.category]??2:own,name:it.name,qty:CALC.p2(qty),unit:unit(it.unit),price:step?null:it.price,amount:qty>0&&!(see()&&it.price==null)?amount:null,noPrice:see()&&it.price==null,dug,spec:it.specification,digs,covered:it.includes_skip_disposal}}
+// Maintenance is priced per visit and kept out of the one-off total
+const isMaint=i=>!!prices[i.code]&&CALC.workType(prices[i.code])==='Maintenance',planOf=i=>{const n=CALC.visits(i);return`${i.freq==='custom'?'':CALC.FREQ[i.freq]+', '}${CALC.season(i)}: ${n} visit${n===1?'':'s'} a year.`.replace(/^./,c=>c.toUpperCase())};
+const perYear=(a,n)=>{const shown=CALC.p2(a*vat()),year=CALC.p2(shown*n);return{shown,year,month:CALC.p2(year/12)}};
+function upkeep(L){const l=L.filter(x=>x.maint&&x.amount).map(x=>({id:x.id,name:x.name,qty:x.qty,unit:x.unit,rate:x.price==null?null:CALC.p2(x.price*vat()),spec:x.spec,...x.maint,...perYear(x.amount,x.maint.n)}));if(!l.length)return null;
+ const year=CALC.p2(l.reduce((a,x)=>a+x.year,0));return{lines:l,visit:CALC.p2(l.reduce((a,x)=>a+x.shown,0)),month:CALC.p2(year/12),year,tax:!ctx.vatRegistered?'':P.type==='residential'?' including VAT':' plus VAT'}}
 const all=()=>P.items.filter(i=>i.kind!=='surface'&&!raw(i)).flatMap(i=>[{id:i.id,tall:i.tall,...cost(i)},...(rail(i)?[{id:i.id,...railCost(i)}]:[])]); // high decks bring their handrail
 const vat=()=>P.type==='residential'&&ctx.vatRegistered?1+ctx.vatPct/100:1;
 const seen=a=>see()?gbp(CALC.p2(a*vat())):'';
-function build(){const L=all(),out=L.filter(l=>l.amount);const z=ctx.zones.find(x=>x.id===P.zone);
+function build(){const L=all(),out=L.filter(l=>l.amount&&!l.maint);const z=ctx.zones.find(x=>x.id===P.zone);
  (z?z.charges:[]).forEach(h=>{const n=h.per==='delivery'?+P.deliveries||0:(+P.days||0)*(+P.vehicles||0);if(n)out.push({stage:4,name:h.name,qty:n,unit:h.per==='delivery'?'deliveries':'vehicle days',price:h.amount,amount:CALC.p2(n*h.amount),spec:'',dug:0})});
  const q=CALC.quote(out,P.type,ctx);q.lines.forEach(l=>l.rate=l.price==null?null:CALC.p2(l.price*vat()));
- return{...q,missing:L.filter(l=>l.amount==null).length,skips:CALC.skips(L.reduce((s,l)=>s+l.dug,0),P.ground,ctx)}}
+ return{...q,maint:upkeep(L),missing:L.filter(l=>l.amount==null).length,skips:CALC.skips(L.reduce((s,l)=>s+l.dug,0),P.ground,ctx)}}
 
 // ---------- placing and drawing on the map
 const MSG={area:'Tap round the edge',line:'Tap along the line',point:'Tap each spot'},MIN={area:3,line:2,point:1};
@@ -516,7 +522,7 @@ $('v-site').onclick=async e=>{
   P.site=[r.result.latitude,r.result.longitude];const z=ctx&&CALC.zoneAt(P.site,ctx.zones);if(z){P.zone=z.id;toast('Zone set to '+z.name);await tryPrices()}save();if(!P.drawing)map.setView(P.site,19);render()}
  if(e.target.id==='delP'){if(Date.now()-arm>3000){arm=Date.now();return toast('Tap Delete survey again to confirm')}P.deleted=true;save();$('back').click()}};
 
-const money=c=>`<p class="total">${c.noTree?`<span class="need">${TREE}</span>`:c.noPrice?'<span class="need">Needs a price</span>':c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)}</p>${c.noPrice?'<p class="note r"><a href="../pricing/index.html">Set it on the pricing page</a></p>':''}<p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
+const money=c=>`<p class="total">${c.noTree?`<span class="need">${TREE}</span>`:c.noPrice?'<span class="need">Needs a price</span>':c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)+(c.maint&&see()?' a visit':'')}</p>${c.maint&&c.amount&&see()?(y=>`<p class="r"><b>${gbp(y.month)} a month</b>, ${gbp(y.year)} a year</p>`)(perYear(c.amount,c.maint.n)):''}${c.noPrice?'<p class="note r"><a href="../pricing/index.html">Set it on the pricing page</a></p>':''}<p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
 // + Work: 1 shape, 2 work type, 3 item
 const big=(a,t,n='')=>`<button class="item" type="button" ${a}><span><b>${esc(t)}</b>${n?`<br><span class="note">${esc(n)}</span>`:''}</span><b>›</b></button>`;
 function workSteps(i){const back='<button class="btn" type="button" data-do="list">‹ All items</button>';
@@ -534,7 +540,7 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
  if(i&&raw(i)){$('v-items').innerHTML=foundPanel(i);return}
  if(i&&i.kind==='surface'){$('v-items').innerHTML=surfPanel(i);return}
  if(sel==='new'||i&&i.kind==='work'&&!i.code){$('v-items').innerHTML=workSteps(i);return}
- if(!i){$('v-items').innerHTML=surfList()+(all().map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.noTree?TREE:l.amount==null?'To finish':seen(l.amount)}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b>, <b>+ Work</b> or <b>+ Surface</b> on the map.</p>')+foundList();return}
+ if(!i){$('v-items').innerHTML=surfList()+(all().map(l=>`<button class="item" type="button" data-id="${esc(l.id)}"><span>${esc(l.name)}<br><span class="note">${esc(l.qty)} ${esc(l.unit)} · ${STAGES[l.stage]}</span></span><b class="${l.amount==null?'need':''}">${l.noTree?TREE:l.amount==null?'To finish':seen(l.amount)+(l.maint&&see()?' a visit':'')}</b></button>`).join('')||'<p class="note">Use <b>+ Plant</b>, <b>+ Work</b> or <b>+ Surface</b> on the map.</p>')+foundList();return}
  const c=cost(i);let h='<button class="btn" type="button" data-do="list">‹ All items</button>';
  if(i.kind==='plant')h+='<div class="pname"><div class="f"><label>Plant name<input data-k="name" id="pname" value="'+esc(i.name)+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Start typing to search"></label><div class="drop" id="drop" hidden></div></div><label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-photo></label><label class="btn">Choose file<input type="file" accept="image/*" data-photo></label></div><div id="pres"></div>'+
   pick('band','Size (spread)',Object.entries(CALC.BANDS).map(([k,b])=>opt(k,b.label,i.band)).join(''))+
@@ -549,7 +555,8 @@ function renderItems(){if(!ctx)return;const i=P.items.find(x=>x.id===sel);
   (digs&&m==='area'?field('digMm','Dig depth, for skips (mm)',i.digMm,N):'')+(digs&&m!=='area'&&m!=='volume'?field('digM3','Soil dug out, for skips (m³)',i.digM3,N):'')+'</div>'+
   (bag?`<p class="note">${c.qty} bags = ${CALC.p2(CALC.bagsToM3(c.qty,ctx))} m³</p>`:'');
   if(isDeck(i))h+='<h3>Raised above the ground?</h3>'+(P.ffl?`<div class="row">${field('deckMm','Finished level (mm)',i.deckMm,N)}${pick('deckSide','Measured',opt('below','Below the floor',i.deckSide)+opt('above','Above the floor',i.deckSide))}</div><div id="dk">${deckInfo(i)}</div>`:big('data-do="levels"','Set the floor level first','Then type the deck’s finished level here'))}
- h+=pick('stage','Stage',opt('','Automatic ('+STAGES[cost({...i,stage:''}).stage]+')',i.stage)+STAGES.map(s=>opt(s,s,i.stage)).join(''))+
+ h+=(i.kind==='work'&&isMaint(i)?`<div class="row">${pick('freq','How often',Object.entries(CALC.FREQ).map(([k,t])=>opt(k,t,i.freq)).join(''))}${i.freq==='custom'?field('times','Visits a year',i.times,N):''}</div><div class="row">${['m1','m2'].map((k,n)=>pick(k,n?'Last month':'First month',CALC.MONTHS.map((t,m)=>opt(m+1,t,i[k])).join(''))).join('')}</div>`:
+ pick('stage','Stage',opt('','Automatic ('+STAGES[cost({...i,stage:''}).stage]+')',i.stage)+STAGES.slice(0,5).map(s=>opt(s,s,i.stage)).join('')))+
  `<div id="amt">${money(c)}</div><div class="row">${i.from?`<button class="btn" type="button" data-id="${esc(i.from)}">See the surface</button>`:`<button class="btn" type="button" data-do="move">${i.kind==='plant'?'Move':'Redraw'}</button>`}<button class="btn warn" type="button" data-do="del">Delete</button></div>`;
  $('v-items').innerHTML=h}
 $('v-items').oninput=e=>{const i=P.items.find(x=>x.id===sel),k=e.target.dataset.k;if(!i||!k||e.target.tagName==='SELECT')return;delete i.auto;i[k]=e.target.value;if(k==='name'){if(i.name!==i.lib)delete i.lib;drop(i.name)}save();light()};
@@ -568,7 +575,7 @@ $('v-items').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i
  if(D.id){cancelDraw();sel=D.id;wtype='';render()}
  else if(D.shape){const n=workItem(D.shape);startDraw({kind:'shape',item:n,isNew:true},MSG[D.shape]);P.items.push(n);sel=n.id;render()}
  else if(D.type){wtype=D.type;renderItems();$('v-items').scrollTop=0}
- else if(D.code){i.code=D.code;i.amountUnit=D.code==='88'?'':'m3';wtype='';save();render();$('v-items').scrollTop=0}
+ else if(D.code){i.code=D.code;i.amountUnit=D.code==='88'?'':'m3';if(isMaint(i))Object.assign(i,CALC.usually(prices[i.code].name));wtype='';save();render();$('v-items').scrollTop=0}
  else if(D.act){i.action=D.act;save();render()}
  else if(D.name!=null){namePlant(i,D.name);save();render()}
  else if(D.wall){const n=+D.wall,w=i.wall||[];i.wall=w.includes(n)?w.filter(x=>x!==n):[...w,n];save();render()}
@@ -593,34 +600,53 @@ const byStage=(lines,row)=>STAGES.map((s,n)=>{const l=lines.filter(x=>x.stage===
 const schedule=L=>byStage(L,(s,l)=>`<h3>${s}</h3>`+l.map(x=>`<p><b>${esc(x.name)}</b> · ${esc(x.qty)} ${esc(x.unit)}<br><span class="note">${esc(x.spec)}${x.tall?` About ${x.tall} m tall (approximate).`:''}</span></p>`).join(''));
 let check=null; // which earlier quote the design is being compared with
 const diff=n=>(n>0?'+':n<0?'−':'')+gbp(Math.abs(n));
-function compareCard(q){const r=issued[check],d=r.data,L=CALC.compare(d.lines,q.lines),z=((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',gone=id=>{const i=id&&P.items.find(x=>x.id===id);return i&&i.kind==='plant'&&i.action==='existing'?'Now being kept':'No longer in the design'};
- return`<div class="card"><h3 style="margin-top:0">What changed</h3><label>Compared with<select id="checkWith">${issued.map((x,n)=>opt(n,`${new Date(x.issued_at).toLocaleDateString('en-GB')}, ${gbp(x.data.total)}`,check)).join('')}</select></label>`+
+function compareCard(q){const r=issued[check],d=r.data,L=CALC.compare(d.lines,q.lines),yr=m=>m?m.lines.map(x=>({id:x.id,name:x.name,qty:x.qty,unit:`${x.unit}, ${x.n} visits a year`,rate:x.rate,shown:x.year})):[],U=CALC.compare(yr(d.maint),yr(q.maint)),row=l=>`<div class="item"><span>${esc(l.name)}<br><span class="note">${esc(l.why==='gone'?gone(l.id):l.why)}</span></span><b>${diff(l.diff)}</b></div>`,z=((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',gone=id=>{const i=id&&P.items.find(x=>x.id===id);return i&&i.kind==='plant'&&i.action==='existing'?'Now being kept':'No longer in the design'};
+ return`<div class="card"><h3 style="margin-top:0">What changed</h3><label>Compared with<select id="checkWith">${issued.map((x,n)=>opt(n,`${new Date(x.issued_at).toLocaleDateString('en-GB')}, ${worth(x.data)}`,check)).join('')}</select></label>`+
  (d.type!==P.type?'<p class="need">The project type changed, so VAT is shown differently.</p>':'')+(d.zone!=null&&d.zone!==z?`<p class="need">Zone changed from ${esc(d.zone||'none')} to ${esc(z||'none')}.</p>`:'')+
- (L.map(l=>`<div class="item"><span>${esc(l.name)}<br><span class="note">${esc(l.why==='gone'?gone(l.id):l.why)}</span></span><b>${diff(l.diff)}</b></div>`).join('')||'<p>Nothing has changed.</p>')+
+ (L.map(row).join('')+(U.length?'<h3>Maintenance, over a year</h3>'+U.map(row).join('')+`<p class="note r">Was ${gbp(d.maint?d.maint.month:0)} a month, now ${gbp(q.maint?q.maint.month:0)}</p>`:'')||'<p>Nothing has changed.</p>')+
  `<p class="note r">Was ${gbp(d.total)}, now ${gbp(q.total)}</p><p class="total">${diff(CALC.p2(q.total-d.total))}</p><button class="btn pri wide" id="issue" type="button">Issue final quote</button><button class="btn wide" id="noCheck" type="button">Not yet</button></div>`}
+const upkeepList=m=>!m?'':'<h3>Maintenance</h3>'+m.lines.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}. ${esc(x.plan)}</span></span><span class="r" style="white-space:nowrap;flex:none"><b>${gbp(x.shown)} a visit</b><br><span class="note">${gbp(x.month)} a month<br>${gbp(x.year)} a year</span></span></div>`).join('')+`<p class="total">${gbp(m.month)} a month</p><p class="note r">${gbp(m.year)} a year${m.tax}. A visit with everything is ${gbp(m.visit)}.</p>`;
+const worth=d=>[d.lines.length||!d.maint?gbp(d.total):'',d.maint?gbp(d.maint.month)+' a month':''].filter(Boolean).join(' + ');
+// An accepted maintenance quote becomes visits in the main app's schedule for 12 months. They carry no prices: the customer's own price is charged.
+let acc=null;const today=()=>new Date().toLocaleDateString('en-CA');
+function jobs(m,first){const by={};m.lines.forEach(x=>CALC.jobDates(x,first).forEach(d=>(by[d]||=[]).push(`${x.name} (${x.qty} ${x.unit})`)));return by}
+const jobId='mq_',future=async()=>need(await sb.from('schedule_items').select('id').like('id',jobId+P.id+'%')).map(r=>r.id).filter(id=>id.startsWith(jobId+P.id+'_')&&id.slice(-10)>today());
+function acceptCard(){const r=issued[acc.n],m=r.data.maint,c=client(),f=(k,l,x)=>`<div class="f"><label>${l}<input data-a="${k}" value="${esc(acc[k])}" ${x}></label></div>`;
+ return`<div class="card"><h3 style="margin-top:0">Add to the schedule</h3>${c?`<p>Adds visits for <b>${esc(c)}</b> for 12 months, all on the same weekday.</p>`:'<p class="need">Choose the client on the Site tab first.</p>'}<div class="row">${f('date','First visit','type="date"')}${f('start','Start time','type="time"')}${f('mins','Visit length (minutes)',N)}</div>
+ <p class="note">The visits carry no price, so nothing is charged twice. To charge this quote, open the customer in the main app and set them to <b>Monthly contract, ${gbp(m.month)}${m.tax}</b>.</p><button class="btn pri wide" type="button" id="addJobs"${c?'':' disabled'}>Add the visits</button><button class="btn warn wide" type="button" id="noJobs">Take future visits off again</button><button class="btn wide" type="button" id="shut">Close</button></div>`}
+async function addJobs(remove){if(!navigator.onLine)throw new Error('you need signal');const id=P.id,m=issued[acc.n].data.maint,old=await future();
+ if(remove){if(old.length)need(await sb.from('schedule_items').delete().in('id',old));return`${old.length} future visits taken off`}
+ if(!/^\d{4}-\d\d-\d\d$/.test(acc.date)||acc.date<today())throw new Error('choose a first visit from today onwards');
+ const rows=Object.entries(jobs(m,acc.date)).map(([d,l])=>({id:jobId+id+'_'+d,data:{customerId:P.client,kind:'extra',date:d,start:acc.start||'',duration:Math.max(15,+acc.mins||60),notes:'Maintenance',items:l.map(name=>({name,qty:1,price:0}))}}));
+ if(!rows.length)throw new Error('there are no visits in these months');const keep=new Set(rows.map(r=>r.id)),gone=old.filter(x=>!keep.has(x));
+ need(await sb.from('schedule_items').upsert(rows,{onConflict:'owner_id,id'}));if(gone.length)need(await sb.from('schedule_items').delete().in('id',gone));return`${rows.length} visits added to the schedule`}
 function renderQuote(){if(!ctx||!P)return;const q=build(),L=all();$('v-quote').hidden=!see();
  document.querySelector('[data-tab=quote]').hidden=!see();
- $('v-quote').innerHTML=!see()?'':(check!=null&&issued[check]?compareCard(q):'')+byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
- (q.vat?`<p class="note r">Total ex VAT ${gbp(q.subtotal)} · VAT ${gbp(q.vat)}</p>`:'')+`<p class="total">${gbp(q.total)}</p><p class="note r">${q.includesVat||q.vat?'Including VAT':'No VAT'}</p>`+
+ $('v-quote').innerHTML=!see()?'':(acc&&issued[acc.n]&&issued[acc.n].data.maint?acceptCard():'')+(check!=null&&issued[check]?compareCard(q):'')+byStage(q.lines,(s,l)=>`<h3>${s} <span class="note">${gbp(l.reduce((a,x)=>a+x.shown,0))}</span></h3>`+l.map(x=>`<div class="item"><span>${esc(x.name)}<br><span class="note">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':' @ '+gbp(x.rate)}</span></span><b>${gbp(x.shown)}</b></div>`).join(''))+
+ (q.vat?`<p class="note r">Total ex VAT ${gbp(q.subtotal)} · VAT ${gbp(q.vat)}</p>`:'')+(q.lines.length||!q.maint?`<p class="total">${gbp(q.total)}</p><p class="note r">${q.includesVat||q.vat?'Including VAT':'No VAT'}</p>`:'')+upkeepList(q.maint)+
  (q.missing?`<p class="need">${q.missing} item(s) still need a size or price:</p>`+L.filter(l=>l.amount==null).map(l=>`<button class="item" type="button" data-go="${esc(l.id)}"><span>${esc(l.name)}</span><b class="need">${l.noTree?TREE:'To finish'}</b></button>`).join(''):'')+(unsure()?`<p class="need">${unsure()}</p>`:'')+`<p class="note">${esc(CALC.footer(ctx))}</p>`+
  (check!=null&&issued[check]||!owner?'':issued.length?'<button class="btn pri" id="check" type="button">Final quote: see what changed</button><p class="note">Compares this design with an earlier quote before you issue it.</p>':'<button class="btn pri" id="issue" type="button">Issue quote</button><p class="note">Saves this quote with today’s prices, so later changes never alter it. It isn’t emailed.</p>')+
- issued.map((r,n)=>`<div class="item"><span>${r.data.final?'Final quote':'Quote'}, ${new Date(r.issued_at).toLocaleDateString('en-GB')}<br><b>${gbp(r.data.total)}</b></span><span><button class="btn" type="button" data-q="${n}">Print</button> <button class="btn" type="button" data-pdf="${n}">PDF</button></span></div>`).join('');
+ issued.map((r,n)=>`<div class="item"><span>${r.data.final?'Final quote':'Quote'}, ${new Date(r.issued_at).toLocaleDateString('en-GB')}<br><b>${worth(r.data)}</b>${r.data.maint&&owner?`<br><button class="btn" type="button" data-acc="${n}">Accepted: add to schedule</button>`:''}</span><span><button class="btn" type="button" data-q="${n}">Print</button> <button class="btn" type="button" data-pdf="${n}">PDF</button></span></div>`).join('');
  $('v-sched').innerHTML=`<div class="card"><b>Skips to order: ${q.skips.count}</b><br><span class="note">${q.skips.loose} m³ loose, ${esc(P.ground)} ground. ${L.some(l=>l.dug&&!l.covered)?'Some of these rates don’t include disposal, so check the skip cost.':see()?'Not added to the price: disposal is already in the rates.':''}</span></div>`+schedule(L)+'<button class="btn" id="printS" type="button">Print schedule</button>'}
 const client=()=>(customers.find(c=>c.id===P.client)||{}).name||'';
 const print=h=>{$('doc').innerHTML=h;window.print()};
 $('v-sched').onclick=e=>{if(e.target.id==='printS')print(`<h2>Schedule of works</h2><p>${esc(P.name)}<br>${esc(client())}</p><p><b>Skips to order: ${build().skips.count}</b></p>${schedule(all())}`)};
-function printQuote(r){const d=r.data;print(`<h2>${d.final?'Final quote':'Quote'}</h2><p>${esc(d.name)}<br>${esc(d.client)}<br>${new Date(r.issued_at).toLocaleDateString('en-GB')}</p><table>${byStage(d.lines,(s,l)=>`<tr><th colspan="3">${s}</th></tr>`+l.map(x=>`<tr><td><b>${esc(x.name)}</b><br>${esc(x.spec)}</td><td class="n">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':'<br>@ '+gbp(x.rate)}</td><td class="n">${gbp(x.shown)}</td></tr>`).join(''))}</table>${d.vat?`<p class="n">Total ex VAT ${gbp(d.subtotal)}<br>VAT ${gbp(d.vat)}</p>`:''}<h2 class="n">Total ${gbp(d.total)}${d.includesVat?' including VAT':''}</h2>${d.levels?`<p><b>${esc(d.levels)}</b></p>`:''}<p>${esc(d.footer)}</p>`)}
+function printQuote(r){const d=r.data;print(`<h2>${d.final?'Final quote':'Quote'}</h2><p>${esc(d.name)}<br>${esc(d.client)}<br>${new Date(r.issued_at).toLocaleDateString('en-GB')}</p><table>${byStage(d.lines,(s,l)=>`<tr><th colspan="3">${s}</th></tr>`+l.map(x=>`<tr><td><b>${esc(x.name)}</b><br>${esc(x.spec)}</td><td class="n">${esc(x.qty)} ${esc(x.unit)}${x.rate==null?'':'<br>@ '+gbp(x.rate)}</td><td class="n">${gbp(x.shown)}</td></tr>`).join(''))}</table>${d.lines.length||!d.maint?`${d.vat?`<p class="n">Total ex VAT ${gbp(d.subtotal)}<br>VAT ${gbp(d.vat)}</p>`:''}<h2 class="n">Total ${gbp(d.total)}${d.includesVat?' including VAT':''}</h2>`:''}${d.maint?`<h2>Maintenance</h2><table><tr><th></th><th class="n">A visit</th><th class="n">A month</th><th class="n">A year</th></tr>${d.maint.lines.map(x=>`<tr><td><b>${esc(x.name)}</b> ${esc(x.qty)} ${esc(x.unit)}<br>${esc(x.spec)}</td><td class="n">${gbp(x.shown)}</td><td class="n">${gbp(x.month)}</td><td class="n">${gbp(x.year)}</td></tr>`).join('')}</table><h2 class="n">${gbp(d.maint.month)} a month${d.maint.tax}</h2><p class="n">${gbp(d.maint.year)} a year${d.maint.tax}</p>`:''}${d.levels?`<p><b>${esc(d.levels)}</b></p>`:''}<p>${esc(d.footer)}</p>`)}
 $('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return printQuote(issued[b.dataset.q]);const g=e.target.closest('[data-go]');if(g){cancelDraw();sel=g.dataset.go;tab('items');render();$('v-items').scrollTop=0;return}const pdf=e.target.dataset.pdf;
+ const A=e.target.dataset.acc;if(A!=null){acc={n:+A,date:'',start:'',mins:60};renderQuote();$('v-quote').scrollTop=0;return}
+ if(e.target.id==='shut'){acc=null;return renderQuote()}
+ if(e.target.id==='addJobs'||e.target.id==='noJobs'){e.target.disabled=true;try{toast(await addJobs(e.target.id==='noJobs'));acc=null}catch(x){toast('Not changed: '+x.message)}return renderQuote()}
  if(pdf){const r=issued[pdf];return give(await TOPO.quotePDF(r.data,new Date(r.issued_at).toLocaleDateString('en-GB'),STAGES),`${(r.data.name.replace(/[^\w\- ]+/g,'')||'Site')} quote.pdf`).catch(x=>toast('Not saved: '+x.message))}
  if(e.target.id==='noCheck'){check=null;return renderQuote()}
  if(e.target.id==='check'){e.target.disabled=true;try{if(navigator.onLine){ctx=need(await sb.rpc('pricing_context'));await getPrices()}}catch(x){toast('Using the prices already on this device')}check=0;renderQuote();$('v-quote').scrollTop=0;return}
  if(e.target.id!=='issue')return;e.target.disabled=true;const id=P.id;
  try{if(!navigator.onLine)throw new Error('you need signal');ctx=need(await sb.rpc('pricing_context'));await getPrices();const q=build();
-  if(all().some(l=>l.noTree))throw new Error('enter the tree surgery price first');if(q.missing)throw new Error('some items still need a size or price');if(!q.lines.length)throw new Error('nothing is priced yet');
+  if(all().some(l=>l.noTree))throw new Error('enter the tree surgery price first');if(q.missing)throw new Error('some items still need a size or price');if(!q.lines.length&&!q.maint)throw new Error('nothing is priced yet');
   need(await sb.from('issued_quotes').insert({project_id:id,data:{...q,name:P.name,client:client(),type:P.type,footer:CALC.footer(ctx),levels:unsure(),zone:((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',final:issued.length>0}}));check=null;
   issued=need(await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false}));toast('Quote issued')}
  catch(x){toast('Not issued: '+x.message)}renderQuote()};
 
+$('v-quote').oninput=e=>{const k=e.target.dataset.a;if(k&&acc)acc[k]=e.target.value};
 $('v-quote').onchange=e=>{if(e.target.id==='checkWith'){check=+e.target.value;renderQuote()}};
 
 // ---------- start

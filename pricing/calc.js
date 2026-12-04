@@ -81,6 +81,7 @@
     'Lawns': ['Lawns'],
     'Clearance and removal': ['Clearance', 'Earthworks'],
     'Renovation and maintenance': ['Finishes'],
+    'Maintenance': [], // your own items only, priced per visit
     'Boundaries': ['Fencing', 'Walls', 'Edging'],
     'Drainage, irrigation, lighting and services': ['Drainage', 'Irrigation', 'Services', 'Water features'],
     'Site costs': ['Site']
@@ -88,6 +89,25 @@
   // Items that belong somewhere other than their category: topsoil, fence painting, driveway edging.
   const MOVED = { 87: 'Borders and planting', 88: 'Borders and planting', 61: 'Renovation and maintenance', 36: 'Boundaries' };
   const workType = it => MOVED[it.code] || (WORK[it.category] ? it.category : Object.keys(WORK).find(t => WORK[t].includes(it.category))) || 'Site costs';
+
+  // Maintenance: how often, which months (m1 to m2), and the visits that makes. j = {freq, times, m1, m2}
+  const FREQ = { weekly: 'Weekly', fortnightly: 'Fortnightly', monthly: 'Monthly', custom: 'Set number a year' }, MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const inSeason = (j, m) => +j.m1 <= +j.m2 ? m >= +j.m1 && m <= +j.m2 : m >= +j.m1 || m <= +j.m2; // October to March goes over new year
+  function visits(j) {
+    const days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].filter((d, n) => inSeason(j, n + 1));
+    return j.freq === 'custom' ? Math.max(0, Math.min(52, Math.floor(num(j.times)))) : j.freq === 'monthly' ? days.length : Math.floor(days.reduce((a, d) => a + d, 0) / (j.freq === 'weekly' ? 7 : 14));
+  }
+  const usually = name => /hedge|prun/i.test(name) ? { freq: 'custom', times: 1, m1: 9, m2: 2 } : /lea(f|ves)/i.test(name) ? { freq: 'monthly', times: '', m1: 10, m2: 12 } : /weed/i.test(name) ? { freq: 'monthly', times: '', m1: 3, m2: 10 } : { freq: 'fortnightly', times: '', m1: 3, m2: 10 };
+  const season = j => +j.m1 === 1 && +j.m2 === 12 ? 'all year' : MONTHS[j.m1 - 1] + (+j.m1 === +j.m2 ? '' : ' to ' + MONTHS[j.m2 - 1]);
+  // Dates for the next 12 months, all on the same weekday as the first visit
+  function jobDates(j, first) {
+    const n = visits(j), grid = [], [y, m, d] = first.split('-').map(Number);
+    for (let k = 0; k < 52; k++) { const t = new Date(Date.UTC(y, m - 1, d + k * 7)); if (inSeason(j, t.getUTCMonth() + 1)) grid.push({ k, m: t.getUTCMonth(), d: t.toISOString().slice(0, 10) }) }
+    const even = grid.filter(g => g.k % 2 === 0), seen = new Set();
+    const got = j.freq === 'weekly' ? grid : j.freq === 'fortnightly' ? even : j.freq === 'monthly' ? even.filter(g => !seen.has(g.m) && seen.add(g.m))
+      : n > even.length ? grid : Array.from({ length: n }, (_, i) => even[Math.floor(i * even.length / n)]);
+    return got.slice(0, n).map(g => g.d);
+  }
 
   // Contract small print. Until a first April increase is set there is no % to quote.
   const footer = ctx => ctx.increasePct == null ? 'Prices are reviewed every April to cover increased costs and inflation.'
@@ -99,5 +119,5 @@
       for (let i = 0, j = b.length - 1; i < b.length; j = i++) if ((b[i][0] > point[0]) !== (b[j][0] > point[0]) && point[1] < (b[j][1] - b[i][1]) * (point[0] - b[i][0]) / (b[j][0] - b[i][0]) + b[i][1]) hit = !hit;
       return hit }) || null;
   }
-  root.CALC = { p2, quantity, bags, bagsToM3, digs, skips, steps, plant, BANDS, quote, compare, footer, zoneAt, WORK, workType };
+  root.CALC = { p2, quantity, bags, bagsToM3, digs, skips, steps, plant, BANDS, quote, compare, footer, zoneAt, WORK, workType, FREQ, MONTHS, visits, usually, season, jobDates };
 })(typeof window === 'undefined' ? globalThis : window);
