@@ -192,6 +192,10 @@ Every table has row-level security. Never turn it off.
 
 ## CURRENT PRIORITY: make every feature work properly first
 
+**🚨 HARD DEADLINE: Jobber's next pay run is 23 December 2026 ($78 USD/month, Core Plus plan; Jobber bills on the 23rd of each month). Aim to finish by 21 December so Alan can cancel Jobber before it charges.**
+* It is imperative that the scheduling, invoicing and receipts app is fully tested and finished BEFORE this date, so Alan can cancel Jobber and use our own app from then on, saving the monthly fee.
+* Everything else waits until this is done. If the date looks at risk, tell Alan straight away in the report.
+
 **NOW (agreed 4 Dec 2026, starts Sunday 6 Dec, after the Saturday demo): hone the existing scheduling, invoicing and receipts app so it's sellable to other gardeners and landscapers.**
 * Do NOT rebuild it. Work on the app as it is.
 * Keep all of Alan's real customers and data untouched.
