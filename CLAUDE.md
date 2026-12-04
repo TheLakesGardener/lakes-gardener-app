@@ -60,39 +60,131 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
   * **Renovate** = costed; its symbol shrinks by the agreed % and it stays on the drawings.
   * **Existing** = stays on all drawings, with a minimal label on the plan.
 
-### Pricing and survey: how it's built (Dec 2026)
+## HANDOVER
 
-* `pricing/` = owner-only pricing page. `survey/` = site survey (map or Site Pack drawing), quote and schedule of works. `pricing/calc.js` = all the sums.
-* The rate card (103 items, Landscape Library 2026) lives ONLY in the Supabase table `rate_card`. This repo is public: never put the rates or specification wording in it.
-* Base rates are never edited. `price_list()` works out final prices in the database: base → April increase → owner markup → zone %. Only the owner can read base rates, markup and zones (`company_pricing`, `price_zones`).
-* Gardeners and staff do NOT see prices in surveys (Alan, Dec 2026). The owner can switch them on for staff on the pricing page (`staff_see_prices`, off by default). Even then staff only get final prices. The database enforces this.
-* All rates are stored ex VAT. Issued quotes (`issued_quotes`) can't be changed or deleted.
-* Agreed with Alan: renovated plants' symbols shrink by 30% by default. The floating bench (item 22) stays priced per metre run for now.
-* Survey opens on the Survey plan (every plant at true scale). The Design plan hides Remove plants and shrinks Renovate ones.
-* + Work goes: shape → work type → item → price. Work types are grouped in `pricing/calc.js` (`WORK`).
-* Work that isn't on the rate card = the owner's own items (table `custom_items`, edited on the pricing page). Their price is used as typed plus the zone %, with no markup or April increase. Pressure washing is the first; Alan fills in its price.
-* Plant library: private Supabase table `plant_library` (9,729 plants: names, spread, tree or not), read by `plants/search.js` for signed-in owners and their teams only. Moved out of the public repo Dec 2026 because the Vectorworks licence is unclear. Never put it back in the repo. Rebuilt from Alan's Vectorworks 2026 data because the earlier 11,348-plant file could not be found.
-* Site levels (Dec 2026): `survey/levels.js` reads Environment Agency LiDAR heights, saved on the phone for offline use and in the private Supabase bucket `lidar` (edge function `lidar`, stops at 800 MB). Always label them "Approximate – EA LiDAR, confirm on site" and credit "© Environment Agency".
-* Each survey has a finished floor level = 0.00 (`ffl`): Estimated, Steps, Client measured, From drawings, Measured, Laser-calibrated or Topo. The first three put "Levels to be confirmed on site" on quotes.
-* Decks: planning warning over 300 mm, guarding over 600 mm (both editable on the pricing page; no 450 mm company trigger). Guarding adds the handrail item (rate card 19) for edges that aren't against a wall.
-* `survey/step.html` = the client's "how high is your door step?" page (table `step_requests`, no client details in the link). `survey/buildings/` = OS OpenMap Local outlines for the Lakes.
-* The EA allows only about 20 height requests a minute. The 15 km around Windermere (42 tiles) is preloaded by the `lidar-preload` job, which removes itself when finished.
-* Topo sheet (Dec 2026): `survey/topo.js` builds an indicative survey drawing from LiDAR and OS open data (`survey/roads/`, `survey/buildings/`). It is saved into Site Pack's own storage as `topo-sheet.dxf`, so Site Pack's code is unchanged. Its edges must match what `dwgview.js` works out, or positions shift on other devices.
-* Topo sheets are a premium feature: table `company_plan` (`topo_sheets`), one-site price on the pricing page. No payments yet.
-* Desktop mode (Dec 2026) is the same survey page, not a second app. Under 768px = phone field mode, 768px and over = design tools, 1200px and over = layers, items, costing and schedule all visible. Never make a separate desktop version.
-* A second quote on a survey is the final quote: `CALC.compare()` shows what changed since the last issued one before it can be issued. Drawings are drawn in pieces (`drawingLayer`), only what's on screen.
-* Road edges on topo sheets are guessed from the road's number or name (`ROAD` in `survey/topo.js`), because OS open data only has centre lines. Widths can be edited on the sheet.
-* Surfaces (`kind:'surface'`) are traced areas with a material. They're never priced themselves: "Price work on this" makes a work item that follows the surface's shape. Suggested surfaces (`guess`) are never priced or exported until confirmed.
-* Trees 4 m+ never get an automatic price (`isTree` in `survey/survey.js`): the owner types the tree surgery price, and renovate is 60% of it.
-* Trees found from LiDAR (`auto`) are suggestions only until confirmed. "Not there" positions are kept in `gone` on the survey. `survey/flown.json` = the year LiDAR was flown.
+Written for a fresh Claude Code session. State on the evening of 4 December 2026. Everything built so far is live.
+
+### Start here
+
+* Folder: `C:\Users\alan\Documents\lakes-gardener`. `app\` = this repo (public, live from `gh-pages`). `website\` = the business website (private repo). `notes\` = private notes, test tools and reports (branch `private-notes` of the private website repo).
+* Ignore `C:\Users\alan\Documents\CLAUDE.md`. It's an old set-up job for another project (tf2u-keepalive) and it's already done. Don't run it again.
+* Git is `C:\Program Files\Git\cmd\git.exe`. GitHub CLI: `%LOCALAPPDATA%\Programs\gh\bin\gh.exe` (signed in as TheLakesGardener). Neither is on PATH. There's no Python, Node or Java; Perl works in Git Bash.
+* The app is plain HTML and JavaScript with no build step. Files use Windows line endings: keep them.
+* When a survey file changes, raise the number in `survey/sw.js` (now `survey-v11`) so phones get it. After pushing, wait for GitHub Pages and check the live file matches.
+
+### How to report to Alan
+
+* Plain English, short, exact clicks. Say what was tested, how, and what wasn't.
+* For anything long, add a numbered section to `C:\Users\alan\Downloads\claude-code-report.md` (Alan's other Claude chats read it). Next is section 15. Keep "HANDOVER" at the top up to date.
+* Ask before changing anything that already works, before pushing (it goes live), and before anything that costs money.
+* Never ask for keys or passwords in chat. Tests must never save files to Alan's Downloads or touch the real database.
+
+### Files and folders
+
+| Where | What |
+|---|---|
+| `index.html` | Main app: schedule, visits, invoices, customers, settings, sign-in. `APP_VERSION` makes open copies reload |
+| `hub/` | Tools page: links to every tool, upgrades, roadmap |
+| `survey/` | Site survey. `survey.js` = the page, `levels.js` = LiDAR heights, `topo.js` = topo sheets, `step.html` = client's door step page, `buildings/` and `roads/` = OS open data, `flown.json` = year each area's LiDAR was flown |
+| `pricing/` | Owner's pricing page. `calc.js` = all the quote sums |
+| `site-pack/` | DWG/DXF/PDF viewer, works offline. `lib/dwgview.js` is also used by the survey |
+| `garden/` | Plant ID and care plans |
+| `map-quote/` | Measure on the satellite map |
+| `plants/search.js` | Plant name search |
+| `supabase/functions/` | Server functions (below) |
+
+### Database (Supabase `vrhxjbureynpkrohbnww`, London)
+
+Every table has row-level security. Never turn it off.
+
+| Tables | Who can use them |
+|---|---|
+| `customers`, `visits`, `schedule_items`, `invoices`, `settings` (details are in the `data` column) | The owner's own rows only |
+| `allowed_emails` | Nobody directly. `is_allowed()` checks it: only listed emails can be owners |
+| `team_members` | Owner manages it. A member can read their own row |
+| `email_log`, `import_inbox` | Own rows |
+| `rate_card` (103 items, base rates) | Owners read. Nobody edits it from the app |
+| `company_pricing`, `price_zones`, `custom_items` | Owner only |
+| `annual_increases`, `pricing_log` | Owner reads |
+| `survey_projects`, `step_requests`, `garden_plants`, `sp_sheets`, `sp_revisions`, `sp_items` | Owner and team |
+| `survey_private` (typed tree prices) | Owner writes. Staff read only if they're allowed to see prices |
+| `issued_quotes` | Owner adds and reads. Nobody can change or delete one |
+| `company_plan` (topo sheets on/off), `plant_library` | Owner and team read |
+
+* Database functions: `is_allowed`, `sp_owner` (whose data a person works on), `can_see_prices`, `price_list(zone)` (final prices), `pricing_context` (settings), `set_annual_increase` (April only), `crew_*` (what gardeners can see and do), `garden_customers` (client names for the team), `step_open` and `step_answer` (the only two that work signed out, with a one-off code).
+* Private file storage: `site-pack` (drawings) and `lidar` (heights, only reachable through the `lidar` function).
+* Server functions: `send-document` (invoice and receipt emails), `team-member`, `plant-id` (needs secret `PLANTNET_API_KEY`), `lidar`. Before editing one, compare the repo copy with the live one.
+* All database changes are kept in Supabase's migrations list (14 so far). Use a new migration for each change. Backups of the structure are in `notes\`.
+
+### Pricing rules agreed with Alan
+
+* The rates live ONLY in the Supabase table `rate_card` (Landscape Library 2026, for members' own use). This repo is public: never put the rates or specification wording in it. Selling the app to other firms needs Landscape Library's permission.
+* Everything is stored ex VAT. Order: base rate → April increase → owner markup (overall or by category) → zone % → fixed zone charges (per vehicle per day, or per delivery, shown as their own lines) → VAT.
+* Business = ex VAT with VAT added at the end. Residential = including VAT. No VAT at all unless "VAT registered" is on.
+* The April increase can only be set from 1 to 30 April, and past years are kept. Other changes can be made any time and are logged. Quotes already issued never change.
+* Clients see final prices only, never the markup or zone %.
+* Gardeners and staff do NOT see prices. The owner can switch them on (`staff_see_prices`, off by default), and even then staff only get final prices. The database enforces this.
+* Own items (`custom_items`): price as typed plus the zone %, with no markup or April increase. The owner can type a missing price inside a survey.
+* Single plants: Existing = free. Remove = canopy area at the top of its size band × the clearance rate. Renovate = 60% of Remove. Trees 4 m+ (`isTree`) never get an automatic price: the owner types the tree surgery price, and the quote is blocked until then.
+* Steps: the rate covers 170 mm risers; taller ones cost more and shorter ones less. Deck gate is priced per gate. Floating bench (item 22) stays per metre run for now.
+* Soil: 1.4 t per m³, bulk bag 0.7 m³. Skips: 4.6 m³, bulking Dry 10%, Normal 20%, Wet 30%. The skip count goes on the schedule of works, not on the price. All of these are settings.
 * Maintenance = own items with work type `Maintenance`, priced per visit and kept out of the one-off total. Accepted quotes add unpriced visits to `schedule_items` (ids start `mq_`), so the customer's own price (Monthly contract) is what's charged.
-* "Save Kendal for offline" (`AREA` in `survey/survey.js`) keeps an area's heights and outlines on the phone. The `survey-data` cache must survive service worker updates.
-* `signInLock` (`pricing/calc.js`): sign-in must never wait forever on another open page. Use it in any new `createClient` (every page has it; the main app, Site Pack, Garden and tools page carry their own small copy).
-* Phones (under 768px): the survey panel is a bottom sheet (`sheet()` in `survey/survey.js`: 0 tabs only, 1 half, 2 full). `startDraw` collapses it and `stopDraw` puts it back.
-* The owner can type a missing own-item price inside a survey (saved to `custom_items`). "Change item" on a work keeps its shape.
-* Testing with real client drawings: never leave copies in this repo, it's public.
-* Always keep the "Indicative desktop survey…" wording and the EA and OS credits on every sheet.
-* The tools page links to the survey and pricing pages (Dec 2026). Not done yet: Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
+* A second quote on a survey is the final quote: `CALC.compare()` shows what changed before it can be issued.
+
+### Survey rules and how it works
+
+* A survey can be done on the satellite map or on a Site Pack drawing. Drawings are drawn in pieces (`drawingLayer`), only what's on screen.
+* Surveys are saved on the device first, then sent to `survey_projects` when there's signal.
+* Opens on the Survey plan (every plant at true scale). The Design plan hides Remove plants and shrinks Renovate ones by 30%.
+* + Plant: one tap places it. + Work: shape → work type → item → price (types are grouped in `WORK` in `pricing/calc.js`). "Change item" keeps the shape.
+* Surfaces (`kind:'surface'`) are never priced themselves: "Price work on this" makes a work item that follows the shape. Suggested surfaces (`guess`) and trees found from LiDAR (`auto`) are never priced or exported until confirmed. "Not there" positions are kept in `gone`.
+* Desktop mode is the same page, never a separate version. Under 768px = phone, 768px and over = design tools, 1200px and over = everything visible.
+* Phones: the panel is a bottom sheet (`sheet()`: 0 tabs only, 1 half, 2 full). `startDraw` collapses it and `stopDraw` puts it back.
+* `signInLock`: sign-in must never wait forever on another open page. Use it in any new `createClient`. Pricing and survey use the one in `pricing/calc.js`; the main app, Site Pack, Garden and tools page have their own copy.
+* Plant library: 9,729 plants in the private table `plant_library`, rebuilt from Alan's Vectorworks 2026 data because the earlier 11,348-plant file couldn't be found. The licence hasn't been checked. Never put it in this repo.
+
+### Levels, topo sheets and LiDAR
+
+* Heights are Environment Agency 1 m LiDAR. The page looks on the phone first (its own device database, `lidar`), then asks the `lidar` function, which uses the private `lidar` bucket or fetches from the EA and saves a copy. If that fails, the page asks the EA itself.
+* Files are 500 m squares, grouped in 5 km tiles. Saving stops at 800 MB (the free plan holds 1 GB). The EA allows only about 20 requests a minute.
+* Preloaded: Windermere and 15 km around it, including Kendal (42 tiles, 4,200 files, about 430 MB). Finished on 4 December, and the preload job has removed itself. "Save Kendal for offline" (`AREA` in `survey/survey.js`) also puts Kendal on the phone, with building and road outlines in the `survey-data` cache, which must survive service worker updates.
+* Always label levels "Approximate – EA LiDAR, confirm on site" and credit "© Environment Agency".
+* Finished floor level = 0.00 (`ffl`), set seven ways: Estimated, Steps, Client measured, From drawings, Measured, Laser-calibrated, Topo. The first three put "Levels to be confirmed on site" on quotes.
+* Decks: planning warning over 300 mm, guarding over 600 mm (both editable; no 450 mm trigger). Guarding adds the handrail item (19) to edges that aren't against a wall.
+* Topo sheets (`survey/topo.js`) are built from LiDAR and OS open data and saved into Site Pack's own storage as `topo-sheet.dxf`. Their edges must match what `dwgview.js` works out, or positions shift on other devices. Always keep the "Indicative desktop survey…" wording and the EA and OS credits.
+* Road edges are guessed from the road's name or number (`ROAD`), because OS open data only has centre lines. Widths can be edited.
+* A drawing can lie over the map: automatic if it's on the national grid, otherwise by lining up two points. Levels on a drawing override LiDAR.
+* Topo sheets are a premium feature (`company_plan`). No payments yet.
+
+### Known issues
+
+* The old Android apps (`LakesTools.apk`, `SitePack.apk`) are out of date, and this PC can't rebuild them. Use the live site in Chrome.
+* Email sign-in links can open in Gmail's own browser, so the tools stay signed out.
+* Saving several own items on the pricing page isn't all-or-nothing: if signal drops halfway, trying again could add one twice.
+* Trees from LiDAR are estimates: close ones merge, hedges can look like trees, new sheds can look like trees. Flat lawns can be suggested as hard surfaces.
+* Building outlines cover the Lakes and nearby towns only. LiDAR can be several years old. Satellite pictures need signal.
+* Only 4,406 of the 9,729 plants have a size, and some names are untidy.
+* Lines drawn in Site Pack's own editor don't feed the quote. Draw works in the survey.
+
+### Not tested yet
+
+* Dragging the bottom sheet with a finger on a real phone. Any iPhone.
+* Most survey features with Alan's real login (tests use a pretend login and server). Confirmed on the real phone: signing in, saving a survey, opening the pricing page.
+* The full "Save Kendal for offline" download signed in, offline use on site, and a laser check against LiDAR.
+* Syncing a topo sheet to a second device, opening the newest sheets in Site Pack, the topo price field, and "Install app".
+* Accepted maintenance visits in the live schedule, and photo plant ID inside a survey.
+
+### Unfinished
+
+* Alan: fill in the blank prices on the pricing page (10 of the 12 own items, including pressure washing and most maintenance items).
+* Plant ID inside Map Quote and Site Pack (ask first).
+* The Supabase and email set-up, and the feature list, under CURRENT PRIORITY in `CLAUDE.md`.
+* No payment or subscription code until Alan says so.
+
+### Testing
+
+* `notes\tests\README.md` explains the pretend login and server. `notes\build-scripts\` made the OS data and plant library.
+* Never leave test files or copies of client drawings in this repo: it's public.
 
 ## CURRENT PRIORITY: make every feature work properly first
 
