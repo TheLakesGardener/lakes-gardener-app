@@ -68,6 +68,10 @@ Vision: the only toolbox a consultant designer, landscaper or gardener needs whe
 * Gardeners and staff do NOT see prices in surveys (Alan, Dec 2026). The owner can switch them on for staff on the pricing page (`staff_see_prices`, off by default). Even then staff only get final prices. The database enforces this.
 * All rates are stored ex VAT. Issued quotes (`issued_quotes`) can't be changed or deleted.
 * Agreed with Alan: renovated plants' symbols shrink by 30% by default. The floating bench (item 22) stays priced per metre run for now.
+* Survey opens on the Survey plan (every plant at true scale). The Design plan hides Remove plants and shrinks Renovate ones.
+* + Work goes: shape → work type → item → price. Work types are grouped in `pricing/calc.js` (`WORK`).
+* Work that isn't on the rate card = the owner's own items (table `custom_items`, edited on the pricing page). Their price is used as typed plus the zone %, with no markup or April increase. Pressure washing is the first; Alan fills in its price.
+* Plant library: `plants/library.json` (9,729 plants: names, spread, tree or not) and `plants/search.js`. Rebuilt Dec 2026 from Alan's Vectorworks 2026 data and its UK Coblands set, because the earlier 11,348-plant file was never found. The repo is public, so it holds no Vectorworks descriptions. Check the Vectorworks licence before selling the app.
 * Not done yet: links from the tools page, and Plant ID inside Map Quote and Site Pack (ask Alan first, as these already work).
 
 ## CURRENT PRIORITY: make every feature work properly first

@@ -57,6 +57,21 @@
     return { lines: shown, subtotal: sum, vat, total: p2(sum + vat), includesVat: inc && rate > 0 };
   }
 
+  // Work types for the survey, and which rate card categories go in each. Custom items name their type directly.
+  const WORK = {
+    'Hard surfaces': ['Paving', 'Driveways', 'Bases', 'Decking', 'Steps'],
+    'Borders and planting': ['Soft landscaping', 'Planting'],
+    'Lawns': ['Lawns'],
+    'Clearance and removal': ['Clearance', 'Earthworks'],
+    'Renovation and maintenance': ['Finishes'],
+    'Boundaries': ['Fencing', 'Walls', 'Edging'],
+    'Drainage, irrigation, lighting and services': ['Drainage', 'Irrigation', 'Services', 'Water features'],
+    'Site costs': ['Site']
+  };
+  // Items that belong somewhere other than their category: topsoil, fence painting, driveway edging.
+  const MOVED = { 87: 'Borders and planting', 88: 'Borders and planting', 61: 'Renovation and maintenance', 36: 'Boundaries' };
+  const workType = it => MOVED[it.code] || (WORK[it.category] ? it.category : Object.keys(WORK).find(t => WORK[t].includes(it.category))) || 'Site costs';
+
   // Contract small print. Until a first April increase is set there is no % to quote.
   const footer = ctx => ctx.increasePct == null ? 'Prices are reviewed every April to cover increased costs and inflation.'
     : `Prices are reviewed every April and rise by ${ctx.increasePct}% to cover increased costs and inflation.`;
@@ -67,5 +82,5 @@
       for (let i = 0, j = b.length - 1; i < b.length; j = i++) if ((b[i][0] > point[0]) !== (b[j][0] > point[0]) && point[1] < (b[j][1] - b[i][1]) * (point[0] - b[i][0]) / (b[j][0] - b[i][0]) + b[i][1]) hit = !hit;
       return hit }) || null;
   }
-  root.CALC = { p2, quantity, bags, bagsToM3, digs, skips, steps, plant, BANDS, quote, footer, zoneAt };
+  root.CALC = { p2, quantity, bags, bagsToM3, digs, skips, steps, plant, BANDS, quote, footer, zoneAt, WORK, workType };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -27,6 +27,7 @@ input,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:
 .note{font-size:13px;color:var(--muted);margin:4px 0}
 .item{display:flex;gap:10px;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}.item b{white-space:nowrap}
 .charge{display:grid;grid-template-columns:minmax(0,2fr) 90px minmax(0,1.3fr) 44px;gap:6px;margin-top:6px}
+.own{border-top:1px solid var(--line);padding:4px 0 12px}
 #zmap{height:280px;border-radius:10px;margin-top:8px}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));text-align:center;z-index:1000}
 .bar .btn{width:min(420px,100%)}
@@ -42,6 +43,8 @@ input,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:
  <section class="card"><h2>Your markup</h2><p class="note">Added on top of the industry rates. Clients only ever see the final price.</p>
   <label for="markup_pct">Markup on everything (%)</label><input id="markup_pct" type="number" step="any" required>
   <details style="margin-top:10px"><summary>Different markup for some categories</summary><p class="note">Leave blank to use the markup above.</p><div class="grid" id="cats"></div></details></section>
+ <section class="card"><h2>Your own items</h2><p class="note">For work that isn't on the rate card. Your price is used as you type it, ex VAT, plus any zone %. Your markup isn't added.</p>
+  <div id="custom"></div><button class="btn" id="cNew" type="button">+ Add item</button></section>
  <section class="card"><h2>Staff</h2>
   <label class="check"><input id="staff_see_prices" type="checkbox"> Let staff see prices in surveys</label>
   <p class="note">When this is off, only you see prices. Staff still see sizes, the work and the schedule.</p></section>
@@ -104,10 +107,21 @@ async function start(){
  me=data.session.user;
  const role=need(await sb.rpc('crew_context'));
  if(!role||role.role!=='owner'){$('gateMsg').textContent='Only the business owner can see this page.';return}
- const rows=need(await sb.from('company_pricing').select('*'));fill({...DEF,...(rows[0]||{})});
+ const rows=need(await sb.from('company_pricing').select('*'));fill({...DEF,...(rows[0]||{})});await loadCustom();
  await refresh();$('gate').hidden=true;$('app').hidden=false}
 function fill(p){FIELDS.forEach(k=>$(k).value=p[k]??'');$('vat_registered').checked=p.vat_registered;$('staff_see_prices').checked=p.staff_see_prices;fill.cat=p.category_markup;
  $('shrink').innerHTML=Object.entries(CALC.BANDS).map(([k,b])=>`<div><label for="sh_${k}">${esc(b.label)}</label><input id="sh_${k}" type="number" step="any" min="0" max="100" required value="${esc(p.shrink_pct[k])}"></div>`).join('')}
+// ---- the owner's own items (saved with everything else by the Save button)
+let gone=[];
+function customRow(c={}){const d=document.createElement('div'),o=(v,t,s)=>`<option value="${esc(v)}"${v===s?' selected':''}>${esc(t)}</option>`;d.className='own';d.dataset.id=c.id||'';
+ d.innerHTML=`<label>Name<input data-c="name" required value="${esc(c.name)}"></label><div class="grid"><label>Price, ex VAT (£)<input data-c="price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Not set yet" value="${esc(c.price)}"></label><label>Per<select data-c="unit">${o('m2','m²',c.unit)}${o('m','metre',c.unit)}${o('each','each',c.unit)}</select></label></div><label>Work type<select data-c="work_type">${Object.keys(CALC.WORK).map(t=>o(t,t,c.work_type||'Renovation and maintenance')).join('')}</select></label><button class="btn" type="button" style="margin-top:8px">Remove</button>`;
+ d.querySelector('button').onclick=()=>{if(c.id)gone.push(c.id);d.remove()};$('custom').append(d)}
+async function loadCustom(){const rows=need(await sb.from('custom_items').select('id,name,unit,price,work_type').order('name'));gone=[];$('custom').innerHTML='';rows.forEach(customRow)}
+async function saveCustom(){for(const id of gone)need(await sb.from('custom_items').delete().eq('id',id));
+ for(const d of $('custom').children){const r=Object.fromEntries([...d.querySelectorAll('[data-c]')].map(e=>[e.dataset.c,e.value.trim()]));r.price=r.price===''?null:+r.price;
+  need(d.dataset.id?await sb.from('custom_items').update(r).eq('id',d.dataset.id):await sb.from('custom_items').insert(r))}
+ await loadCustom()}
+$('cNew').onclick=()=>customRow();
 async function refresh(){
  const [ctx,z,inc,log]=await Promise.all([sb.rpc('pricing_context'),sb.from('price_zones').select('*').order('name'),sb.from('annual_increases').select('*').order('id',{ascending:false}),sb.from('pricing_log').select('*').order('id',{ascending:false}).limit(50)]);
  const c=need(ctx);zones=need(z);
@@ -119,15 +133,15 @@ async function refresh(){
  $('log').innerHTML=need(log).map(l=>`<div class="item"><span>${esc(l.what)}<br><span class="note">${new Date(l.changed_at).toLocaleString('en-GB')} · ${esc(l.changed_by)}</span></span><span class="note">${l.old_value==null||typeof l.old_value==='object'?'':esc(JSON.stringify(l.old_value))+' → '}${typeof l.new_value==='object'?'updated':esc(JSON.stringify(l.new_value))}</span></div>`).join('')||'<p class="note">No changes yet.</p>';
  await loadPrices()}
 async function loadPrices(){prices=need(await sb.rpc('price_list',{p_zone:$('plZone').value||null}));
- if(!$('cats').children.length)$('cats').innerHTML=[...new Set(prices.map(p=>p.category))].map(c=>`<div><label>${esc(c)}<input type="number" step="any" data-cat="${esc(c)}" value="${esc(fill.cat[c]??'')}"></label></div>`).join('');
+ if(!$('cats').children.length)$('cats').innerHTML=[...new Set(prices.filter(p=>!p.code.startsWith('c:')).map(p=>p.category))].map(c=>`<div><label>${esc(c)}<input type="number" step="any" data-cat="${esc(c)}" value="${esc(fill.cat[c]??'')}"></label></div>`).join('');
  show()}
-function show(){const q=$('find').value.toLowerCase();$('list').innerHTML=prices.filter(p=>(p.code+' '+p.name+' '+p.category).toLowerCase().includes(q)).map(p=>`<div class="item"><span>${esc(p.name)}<br><span class="note">${esc(p.code)} · ${esc(p.category)}</span></span><b>${gbp(p.price)} / ${esc(p.unit.replace('m2','m²').replace('m3','m³'))}</b></div>`).join('')}
+function show(){const q=$('find').value.toLowerCase();$('list').innerHTML=prices.filter(p=>(p.code+' '+p.name+' '+p.category).toLowerCase().includes(q)).map(p=>`<div class="item"><span>${esc(p.name)}<br><span class="note">${p.code.startsWith('c:')?'Your item':esc(p.code)} · ${esc(p.category)}</span></span><b>${p.price==null?'No price yet':gbp(p.price)} / ${esc(p.unit.replace('m2','m²').replace('m3','m³'))}</b></div>`).join('')}
 $('find').oninput=show;$('plZone').onchange=guard(loadPrices);
 $('f').onsubmit=guard(async()=>{const p={owner_id:me.id,staff_see_prices:$('staff_see_prices').checked,vat_registered:$('vat_registered').checked,category_markup:{},shrink_pct:{}};
  FIELDS.forEach(k=>p[k]=$(k).value===''?null:+$(k).value);
  document.querySelectorAll('[data-cat]').forEach(i=>{if(i.value!=='')p.category_markup[i.dataset.cat]=+i.value});
  Object.keys(CALC.BANDS).forEach(k=>p.shrink_pct[k]=+$('sh_'+k).value);
- need(await sb.from('company_pricing').upsert(p));await refresh();toast('Saved')});
+ need(await sb.from('company_pricing').upsert(p));await saveCustom();await refresh();toast('Saved')});
 $('aprSave').onclick=guard(async()=>{if($('aprPct').value==='')return toast('Type the % first');need(await sb.rpc('set_annual_increase',{p_pct:+$('aprPct').value}));await refresh();toast('Increase set')});
 
 // ---- zones
