@@ -70,12 +70,12 @@ Written for a fresh Claude Code session. State on the evening of 4 December 2026
 * Ignore `C:\Users\alan\Documents\CLAUDE.md`. It's an old set-up job for another project (tf2u-keepalive) and it's already done. Don't run it again.
 * Git is `C:\Program Files\Git\cmd\git.exe`. GitHub CLI: `%LOCALAPPDATA%\Programs\gh\bin\gh.exe` (signed in as TheLakesGardener). Neither is on PATH. There's no Python, Node or Java; Perl works in Git Bash.
 * The app is plain HTML and JavaScript with no build step. Files use Windows line endings: keep them.
-* When a survey file changes, raise the number in `survey/sw.js` (now `survey-v12`) so phones get it. After pushing, wait for GitHub Pages and check the live file matches.
+* When a survey file changes, raise the number in `survey/sw.js` (now `survey-v13`) so phones get it. After pushing, wait for GitHub Pages and check the live file matches.
 
 ### How to report to Alan
 
 * Plain English, short, exact clicks. Say what was tested, how, and what wasn't.
-* For anything long, add a numbered section to `C:\Users\alan\Downloads\claude-code-report.md` (Alan's other Claude chats read it). Next is section 20. Keep "HANDOVER" at the top up to date.
+* For anything long, add a numbered section to `C:\Users\alan\Downloads\claude-code-report.md` (Alan's other Claude chats read it). Next is section 21. Keep "HANDOVER" at the top up to date.
 * Ask before changing anything that already works, before pushing (it goes live), and before anything that costs money.
 * Never ask for keys or passwords in chat. Tests must never save files to Alan's Downloads or touch the real database.
 
@@ -201,8 +201,14 @@ Every table has row-level security. Never turn it off.
 * Keep all of Alan's real customers and data untouched.
 * Never email a real customer while testing. Use a test customer with Alan's own email address.
 * First a review only, with no changes, written in the report: what works, what's buggy, what's clunky, and what's missing to sell it. Most serious first (wrong money or lost visits at the top), with a time for each. Alan chooses what gets done.
+* Also on Sunday's review list (left over from the 5 Dec demo fixes, report section 20): raw error messages in the other tools (Garden "Could not load your clients", Pricing "Not saved", Site Pack and the tools page sign-in); empty surveys that were started on a drawing are still kept; confirm with Alan that the faint text behind + Work / + Surface has gone (it was taken to be the map credit); clear the 3 old empty surveys listed in section 20 if Alan agrees.
 
 The plant ID and offline stages planned for the week of 7 December come after this, unless Alan says otherwise.
+
+**Next week (added 5 Dec 2026, after scheduling and invoicing):**
+* "Prepare this site for offline": type a postcode before the visit and save that site's map position, levels, buildings, roads and an offline OS map background onto the phone.
+* Offline Cumbria postcode lookup using OS Code-Point Open.
+* An OS map background to fill blank satellite areas when offline.
 
 Earlier list:
 
