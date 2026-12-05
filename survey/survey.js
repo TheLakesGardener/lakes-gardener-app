@@ -9,6 +9,11 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const unit=u=>String(u||'').replace('m2','m²').replace('m3','m³');
 const sb=window.__sbClient||window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,lock:window.signInLock}});
 const need=r=>{if(r.error)throw new Error(r.error.message);return r.data};
+// Plain words instead of raw error text. On site, no signal is the usual cause.
+const NOSIG='Offline – using the copy on this phone. It will sync when you’re back in signal.';
+const plain=x=>{const m=String(x&&x.message||x||'');if(!navigator.onLine||/failed to fetch|networkerror|load failed|network request|fetch|abort|timed? ?out|timeout/i.test(m))return 'no signal. Try again when you’re back in signal';
+ if(/jwt|refresh token|not signed|session/i.test(m))return 'you’re signed out. Open the main app to sign in';if(/row-level|policy|permission denied|not allowed/i.test(m))return 'your login isn’t allowed to do this';
+ return /^(type|reference|syntax|range)error|undefined|null\b|is not a function/i.test(m)?'something went wrong. Try again':m};
 const STAGES=['Clearance','Groundworks','Building and paving','Planting and lawns','Site costs','Maintenance'];
 const STAGE_OF={Maintenance:5,Clearance:0,Earthworks:1,Drainage:1,Services:1,Bases:1,Irrigation:1,'Soft landscaping':3,Planting:3,Lawns:3,Site:4,'Borders and planting':3,'Clearance and removal':0,'Drainage, irrigation, lighting and services':1,'Site costs':4};
 const ACTION={existing:'Existing',renovate:'Renovate',remove:'Remove'},COLOR={existing:'#1fa845',renovate:'#f59f00',remove:'#e02020'};
@@ -43,18 +48,28 @@ async function load(){
 async function getPrices(){const z=P.zone||'',k='sv_prices_'+z;
  if(sess&&navigator.onLine)LS.set(k,need(await sb.rpc('price_list',{p_zone:z||null})));
  list=LS.get(k,[]);prices=Object.fromEntries(list.map(p=>[p.code,p]))}
-const tryPrices=()=>getPrices().catch(x=>toast('Prices not updated: '+x.message));
+const tryPrices=()=>getPrices().catch(x=>toast('Prices not updated: '+plain(x)));
 
 // ---------- list of surveys
 function home(){placeCard();$('projects').innerHTML=projects.filter(p=>!p.deleted).map(p=>`<button class="item" type="button" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="note">${p.type==='business'?'Business':'Residential'} · ${p.items.filter(i=>!raw(i)).length} items</span></span><b>›</b></button>`).join('')||'<p class="note">No surveys yet.</p>'}
 const AREA={name:'Kendal',at:[351500,492700],r:4000};let saving='';
 async function offline(){const b=$('offline'),n=sess?await LEVELS.missing(AREA.at,AREA.r).catch(()=>null):null;b.hidden=!n&&!saving;b.disabled=!!saving;b.textContent=saving||`Save ${AREA.name} for offline (about ${Math.max(1,Math.round((n||0)*.11))} MB)`}
 $('offline').onclick=async()=>{if(!navigator.onLine)return toast('This needs signal');saving=`Saving ${AREA.name}…`;offline();let ok=false;
- try{const m=await LEVELS.saveArea(AREA.at,AREA.r,(d,t)=>{saving=`Saving ${AREA.name}: ${Math.round(d/t*100)}%. Keep this page open`;$('offline').textContent=saving});ok=!m;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();toast(ok?`${AREA.name} is saved on this device`:`${m} pieces didn’t save. Tap the button again.`)}catch(x){toast('Not all saved: '+x.message)}saving='';offline()};
+ try{const m=await LEVELS.saveArea(AREA.at,AREA.r,(d,t)=>{saving=`Saving ${AREA.name}: ${Math.round(d/t*100)}%. Keep this page open`;$('offline').textContent=saving});ok=!m;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();toast(ok?`${AREA.name} is saved on this device`:`${m} pieces didn’t save. Tap the button again.`)}catch(x){toast('Not all saved: '+plain(x))}saving='';offline()};
 $('projects').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.id)};
-const blank=()=>({id:uid('sv'),name:'New survey',client:'',type:'residential',zone:'',ground:'normal',days:1,vehicles:1,deliveries:0,drawing:'',postcode:'',site:null,items:[]});
-$('newBtn').onclick=()=>{P=blank();projects.unshift(P);save();open(P.id)};
-$('back').onclick=()=>{cancelDraw();topoOn=false;P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
+const dayName=()=>'Survey '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const blank=()=>({id:uid('sv'),name:dayName(),autoName:dayName(),client:'',type:'residential',zone:'',ground:'normal',days:1,vehicles:1,deliveries:0,drawing:'',postcode:'',site:null,items:[]});
+const fresh=new Set(); // surveys started on this page: dropped when left with nothing in them
+$('newBtn').onclick=()=>{P=blank();projects.unshift(P);fresh.add(P.id);save();open(P.id);startHere(P)};
+// A new survey starts where the phone is (GPS works with no signal). With signal, it's named by the nearest postcode.
+function startHere(p){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(async q=>{if(p.site||p.drawing||p.deleted)return;p.site=[q.coords.latitude,q.coords.longitude];const z=ctx&&CALC.zoneAt(p.site,ctx.zones);if(z&&!p.zone)p.zone=z.id;
+ if(P===p&&map&&!p.drawing)map.setView(p.site,19);
+ if(navigator.onLine)try{const r=await (await fetch(`https://api.postcodes.io/postcodes?lon=${p.site[1]}&lat=${p.site[0]}&limit=1`)).json(),pc=r.result&&r.result[0]&&r.result[0].postcode;if(pc&&!p.postcode){p.postcode=pc;if(p.name===p.autoName){p.name=p.autoName=pc;if(P===p)$('title').textContent=pc}}}catch(e){}
+ save();if(P===p){if(z)await tryPrices();render()}},()=>{},{enableHighAccuracy:true,timeout:15000,maximumAge:60000})}
+const empty=p=>!p.items.some(i=>!raw(i))&&!p.drawing&&!p.client;
+$('back').onclick=()=>{cancelDraw();gpsOff();me=false;topoOn=false;
+ if(P&&!P.deleted){if(fresh.has(P.id)&&empty(P)){P.deleted=true;save();toast('Empty survey not kept')}else if(P.name===P.autoName&&P.postcode&&P.name!==P.postcode.trim().toUpperCase()){P.name=P.autoName=P.postcode.trim().toUpperCase();save()}}
+ P=null;$('work').hidden=true;$('home').hidden=false;$('back').hidden=true;$('title').textContent='Site Survey';home()};
 $('goMain').onclick=()=>{try{localStorage.setItem('lg_return',location.pathname)}catch(e){}location.href='../index.html'};
 async function open(id,then){P=projects.find(p=>p.id===id);sel=null;issued=[];check=acc=null;$('home').hidden=true;$('work').hidden=false;$('back').hidden=false;
  sheet(1);tab('site');past={id,now:snapshot(),undo:[],redo:[],t:0};undoButtons();if(sess)PLANTS.load(sb);await base();plan(false);if(then)then();await tryPrices();render();checkAsk().catch(()=>{});
@@ -74,7 +89,7 @@ async function picture(r){
  g.strokeStyle=g.fillStyle='#d62f2f';g.lineWidth=2.5/k;((r.marks||{}).cad||[]).forEach(o=>{if(o.t==='text'){g.font=`600 ${o.h}px Arial`;g.fillText(o.text,o.pts[0][0],o.pts[0][1]);return}
   g.beginPath();o.pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));if(o.t==='cloud')g.closePath();g.stroke()});
  return {url:c.toDataURL('image/png'),w,h,doc:v&&{minX:v.minX,maxY:v.maxY,unitM:v.unitM,topo:LEVELS.readTopo(v)}}}
-async function base(){if(map)map.remove();ppm=doc=fd=null;walls=[];lv=false;renderLevels.change=false;near.k='';$('hint').textContent='';
+async function base(){gpsOff();me=false;if(map)map.remove();ppm=doc=fd=null;walls=[];lv=false;renderLevels.change=false;near.k='';$('hint').textContent='';
  src=tiles=null;houses=[];sheets=(await kv('sheets'))||[];const rev=sheets.flatMap(s=>s.revs).find(r=>r.id===P.drawing),v=rev&&/^d(wg|xf)$/.test(rev.kind)?await kv('vec_'+rev.id):null;let d=null;
  if(v){src=DWGV.build(v);if(/^topo-sheet/.test(rev.file))['TREES','PLANTS','WORKS','SURFACES'].forEach(k=>{if(src.layers[k])src.layers[k].on=false}); // the survey draws these itself
   d={w:v.w,h:v.h,doc:{minX:v.minX,maxY:v.maxY,unitM:v.unitM,topo:LEVELS.readTopo(v)}}}else if(rev&&!/^d(wg|xf)$/.test(rev.kind))d=await picture(rev);if(d)doc=d.doc;overlay=null;
@@ -83,7 +98,7 @@ async function base(){if(map)map.remove();ppm=doc=fd=null;walls=[];lv=false;rend
   else{map.setView([0,0],0);$('hint').textContent='This drawing isn’t on this device yet. Open it once in Site Pack, then come back.'}}
  else{map=L.map('map').setView(P.site||[54.38,-2.91],P.site?19:13);tiles=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:22,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
   const pts=P.items.flatMap(i=>i.pts);if(pts.length)map.fitBounds(L.latLngBounds(pts),{maxZoom:20,padding:[40,40]})}
- baseOn();under=null;showSat();renderLayers();ghost=L.layerGroup().addTo(map);map.on('mousemove',follow);group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);if(d&&P.sheet&&P.sheet.rev===P.drawing&&!$('hint').textContent)$('hint').textContent=treeNote();baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()});const far=()=>map.getContainer().classList.toggle('far',pxPerM()<9);map.on('zoomend',far);far()}
+ baseOn();under=null;showSat();renderLayers();ghost=L.layerGroup().addTo(map);map.on('mousemove',follow);group=L.layerGroup().addTo(map);map.createPane('lv').style.cssText='z-index:450;pointer-events:none';lgroup=L.layerGroup().addTo(map);if(d&&P.sheet&&P.sheet.rev===P.drawing&&!$('hint').textContent)$('hint').textContent=treeNote();baseHint=$('hint').textContent;levels();showOver().catch(()=>{});map.on('click',tapMap);map.on('moveend',()=>{if(lv)levels()});map.on('zoomend moveend resize',tidy);const far=()=>map.getContainer().classList.toggle('far',pxPerM()<9);map.on('zoomend',far);far()}
 
 // ---------- measuring (metres)
 const flat=pts=>{if(P.drawing)return ppm?pts.map(p=>[p[1]/ppm,p[0]/ppm]):null;const R=6371008.8,r=Math.PI/180,c=Math.cos(pts[0][0]*r);return pts.map(p=>[R*p[1]*r*c,R*p[0]*r])};
@@ -127,7 +142,7 @@ const MSG={area:'Tap round the edge',line:'Tap along the line',point:'Tap each s
 const spreadOf=i=>i.band==='tree'?+i.spread||5:+i.wide>0?+i.wide:CALC.BANDS[i.band].spread; // real diameter in metres
 const pxPerM=()=>P.drawing?(ppm||1)*2**map.getZoom():256*2**map.getZoom()/(40075016.686*Math.cos(map.getCenter().lat*Math.PI/180));
 const tracing=()=>!!draw&&!!draw.item&&draw.item.kind==='surface',clear=()=>{if(src&&tiles)tiles.redraw()}; // contours, levels and trees are hidden while tracing
-function stopDraw(){const was=tracing();draw=null;gpsOff();if(back0!=null){const n=back0;back0=null;sheet(Math.min(n,1))}if(was)clear();if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
+function stopDraw(){const was=tracing();draw=null;if(!me)gpsOff();if(back0!=null){const n=back0;back0=null;sheet(Math.min(n,1))}if(was)clear();if(ghost)ghost.clearLayers();$('bar').hidden=true;$('tools').hidden=false;const m=map;setTimeout(()=>{if(!draw&&m===map&&m)m.doubleClickZoom.enable()},600)}
 function startDraw(d,msg){cancelDraw();draw=d;back0=sheetAt;sheet(0);if(tracing())clear();if(d.kind==='shape')findHouses();map.doubleClickZoom.disable();$('barMsg').textContent=msg;$('undo').hidden=$('finish').hidden=d.kind!=='shape';$('bar').hidden=false;$('tools').hidden=true}
 function cancelDraw(){if(!draw)return;const d=draw;stopDraw();if(d.stop)d.stop();if(d.kind!=='shape')return;
  if(d.isNew){P.items=P.items.filter(x=>x!==d.item);sel=null}else d.item.pts=d.before;save()}
@@ -162,10 +177,19 @@ function paint(){if(!group||!P)return;group.clearLayers();
   else if(i.from&&!on&&!off.has('Surfaces'))return; // drawn as its surface
   else{const k=shape(i),o={color:'#1769aa',weight:on?5:3,fillOpacity:.2},dots=()=>i.pts.map(p=>L.circleMarker(p,{...o,radius:6}));
    s=L.featureGroup(k==='point'?dots():[k==='line'?L.polyline(i.pts,o):L.polygon(i.pts,o),...(draw&&draw.item===i?dots():[]),...(on&&i.deck&&!(draw&&draw.item===i)?corners(i):[])])}
-  s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group);if(on&&!draw&&fine.matches&&!i.from)grips(i,s)});
+  s._sel=on;s.on('click',e=>{if(draw)return;L.DomEvent.stop(e);sel=i.id;wtype='';tab('items');render()});s.addTo(group);if(on&&!draw&&fine.matches&&!i.from)grips(i,s)});
  if(P.sheet&&P.sheet.pts.length&&(!off.has('Boundary')||draw)){const o={color:'#d0021b',weight:2,dashArray:'8 5',fill:false,interactive:false};L.polygon(P.sheet.pts,o).addTo(group);if(draw&&draw.item===P.sheet)P.sheet.pts.forEach(p=>L.circleMarker(p,{...o,radius:6,dashArray:null}).addTo(group))}
  if(draw&&draw.kind==='at'&&walls.length){const c=map.getCenter(),o=back([c.lat,c.lng]);walls.forEach(b=>L.polygon(b.map(o),{color:'#fff',weight:2,dashArray:'5 4',fill:false,interactive:false}).addTo(group))}
- const spot=(p,t,c)=>L.marker(p,{icon:icon(t,c),interactive:false}).addTo(group);if(fd&&fd.door)spot(fd.door,'0.00','door');if(fd&&fd.shots)fd.shots.forEach((x,n)=>spot(x.p,n+1,''))}
+ const spot=(p,t,c)=>L.marker(p,{icon:icon(t,c),interactive:false}).addTo(group);if(fd&&fd.door)spot(fd.door,'0.00','door');if(fd&&fd.shots)fd.shots.forEach((x,n)=>spot(x.p,n+1,''));tidy()}
+// Names on the map: when two would overlap, or one would sit under a button, it moves above its plant or, failing that, hides.
+// The selected plant's name always shows. Zoom in to see the rest.
+function tidy(){cancelAnimationFrame(tidy.f);tidy.f=requestAnimationFrame(()=>{if(!map||!group)return;
+ const kept=[...document.querySelectorAll('#views,#tools .btn,#dt button,#findMe,#bar,#hint,.leaflet-control-zoom,.leaflet-control-attribution')].filter(e=>e.offsetParent&&!e.hidden).map(e=>e.getBoundingClientRect()).filter(r=>r.width),
+  hit=(a,b)=>a.left<b.right+3&&b.left<a.right+3&&a.top<b.bottom+1&&b.top<a.bottom+1,ls=[];
+ group.eachLayer(s=>s.eachLayer&&s.eachLayer(l=>{const t=l.getTooltip&&l.getTooltip(),e=t&&t.getElement();if(e)ls.push([e,!!s._sel])}));
+ ls.sort((a,b)=>b[1]-a[1]).forEach(([e,on])=>{e.style.visibility='';e.style.marginTop='';const r=e.getBoundingClientRect();
+  const tries=[0].concat(e.classList.contains('leaflet-tooltip-bottom')?[-(r.height+14)]:[]),dy=tries.find(d=>!kept.some(k=>hit({left:r.left,right:r.right,top:r.top+d,bottom:r.bottom+d},k)));
+  if(dy==null&&!on)return e.style.visibility='hidden';if(dy)e.style.marginTop=dy+'px';kept.push({left:r.left,right:r.right,top:r.top+(dy||0),bottom:r.bottom+(dy||0)})})})}
 
 // ---------- site levels: heights from the EA's LiDAR (or a topo survey), shown from the finished floor level (0.00)
 let lv=false,topoOn=false,fd=null,doc=null,walls=[],found=null,lgroup,baseHint='';
@@ -286,7 +310,7 @@ $('v-levels').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
  else if(l==='more'||l==='less'){f.steps=Math.max(0,+f.steps+(l==='more'?1:-1));$('nsteps').textContent=f.steps;result()}
  else if(l==='shot')startDraw({kind:'at',go:p=>{f.shots.push({p,v:''});tab('levels');render();const q=en(p),i=document.querySelector(`[data-shot="${f.shots.length-1}"]`);if(i)i.focus();if(LEVELS.isGrid(q))LEVELS.load([q]).then(result)}},'Tap where the staff is')
  else if(l==='save'){const level=levelOf(f);if(level==null)return;P.ffl={...f,level};fd=null;renderLevels.change=false;save();render();levels();toast('Floor level saved')}
- else if(l==='ask'){try{if(!sess||!navigator.onLine)throw new Error('it needs signal and a sign-in');const token=crypto.randomUUID();need(await sb.from('step_requests').insert({token}));P.ask={token,door:f.door,at:f.at};save();renderLevels();$('v-levels').scrollTop=1e4}catch(x){toast('Link not made: '+x.message)}}
+ else if(l==='ask'){try{if(!sess||!navigator.onLine)throw new Error('it needs signal and a sign-in');const token=crypto.randomUUID();need(await sb.from('step_requests').insert({token}));P.ask={token,door:f.door,at:f.at};save();renderLevels();$('v-levels').scrollTop=1e4}catch(x){toast('Link not made: '+plain(x))}}
  else if(l==='copy')navigator.clipboard.writeText(link()).then(()=>toast('Link copied'),()=>toast('Copying didn’t work, use Text or Email'));
  else if(l==='check'){const r=await checkAsk().catch(()=>undefined);if(!r)toast(r===false?'No answer yet':'Checking needs signal and a sign-in')}};
 
@@ -334,10 +358,10 @@ async function buildSheet(){busy='Building the sheet. This takes a few seconds�
   d.trees.forEach(t=>{if(gone.some(q=>Math.hypot(q[0]-t.at[0],q[1]-t.at[1])<2.5)||have.some(([q,r])=>Math.hypot(q[0]-t.at[0],q[1]-t.at[1])<Math.max(2,r)))return;n++;P.items.push({id:uid('p'),kind:'plant',auto:1,pts:[put(t.at)],name:'',band:t.tall>=4||t.spread>=4?'tree':t.spread>2?'large':'medium',action:'existing',treePrice:'',spread:t.spread,tall:t.tall,stage:''})});
   P.sheet.told=`${n} suggested trees to confirm. ${treeNote()}`+(d.compared?` ${d.compared} levels on the drawing were compared with LiDAR: ${d.check} differ by more than ${P.sheet.check} m.`:'')+(d.off?` The drawing’s levels are ${Math.abs(d.off).toFixed(2)} m ${d.off>0?'above':'below'} sea level heights, so it uses its own datum.`:'');
   const id=await addSheet(d);save();busy='';if(!await moveBase(id))throw new Error('the sheet didn’t open');map.fitBounds(L.latLngBounds(P.sheet.pts).pad(.1),{animate:false});toast('Topo sheet ready')}
- catch(x){toast('Not built: '+x.message)}busy='';if(P===p)render()}
+ catch(x){toast('Not built: '+plain(x))}busy='';if(P===p)render()}
 async function saveSheet(kind){try{const d=await compute(false),shapes=[...d.shapes,...liveShapes()],name=(P.name.replace(/[^\w\- ]+/g,'')||'Site')+' topo sheet.'+kind;
   const b=kind==='dxf'?new Blob([TOPO.toDXF([...shapes,...TOPO.notes(d,labels())])],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,lines:[client(),P.postcode].filter(Boolean),datum:datum(),extra:[treeNote(),unsure()].filter(Boolean).join(' ')});
-  await give(b,name)}catch(x){toast('Not saved: '+x.message)}}
+  await give(b,name)}catch(x){toast('Not saved: '+plain(x))}}
 // Moves the whole survey between the satellite map and a drawing on the national grid. False if either isn't on the grid.
 async function moveBase(id){const each=f=>{P.items.forEach(i=>i.pts=i.pts.map(p=>f(p)));[P.ffl,P.ask].forEach(o=>o&&['door','at'].forEach(k=>{if(o[k])o[k]=f(o[k])}));if(P.ffl&&P.ffl.shots)P.ffl.shots.forEach(s=>s.p=f(s.p));if(P.sheet)P.sheet.pts=P.sheet.pts.map(p=>f(p))};
  const v=id&&await vecOf(id),all=[];if(id&&(!v||!LEVELS.isGrid(real(v,0,0))))return false;each(p=>{all.push(en(p));return p});if(!all.every(LEVELS.isGrid))return false;
@@ -369,7 +393,7 @@ async function sheetClick(t){const s=PS();
  else if(t==='draw'){startDraw({kind:'shape',item:s,before:s.pts,done:()=>{save();tab('levels');render()}},MSG.area);s.pts=[];paint()}
  else if(t==='align')align(P.over.rev)
  else if(t==='build')buildSheet()
- else if(t==='hard')suggest().catch(x=>toast('Nothing suggested: '+x.message))
+ else if(t==='hard')suggest().catch(x=>toast('Nothing suggested: '+plain(x)))
  else if(t==='map'||t==='sheet'){if(!await moveBase(t==='map'?'':s.rev))toast('This sheet isn’t on this device yet. Open it once in Site Pack.');render()}
  else saveSheet(t)}
 
@@ -468,7 +492,7 @@ async function savePlan(kind){const works=liveShapes(true).filter(s=>s.p||s.t);i
    d={shapes,box:b}}
   const name=(P.name.replace(/[^\w\- ]+/g,'')||'Site')+(design?' design plan.':' survey plan.')+kind,shapes=[...d.shapes,...works];
   await give(kind==='dxf'?new Blob([TOPO.toDXF(shapes)],{type:'application/dxf'}):await TOPO.toPDF(shapes,d.box,{name:P.name,kind:design?'Design plan':'Survey plan',lines:[client(),P.postcode].filter(Boolean),datum:note===undefined?datum():'',note,credit,extra:[note===undefined?treeNote():'',unsure()].filter(Boolean).join(' ')}),name)}
- catch(x){toast('Not saved: '+x.message)}}
+ catch(x){toast('Not saved: '+plain(x))}}
 async function give(b,name){const f=new File([b],name,{type:b.type});if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]}))try{return await navigator.share({files:[f],title:name})}catch(x){if(x.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 
@@ -527,7 +551,7 @@ function renderSite(){$('title').textContent=P.name;const latest=sheets.map(s=>[
  `<div class="row">${field('days','Days on site',P.days,N)}${field('vehicles','Vehicles',P.vehicles,N)}${field('deliveries','Deliveries',P.deliveries,N)}</div>
  <div class="row"><button class="btn warn" id="delP" type="button">Delete survey</button></div>`}
 const light=()=>{if(!ctx)return;heights();renderQuote();paint();result();const i=P.items.find(x=>x.id===sel);if(i&&$('amt'))$('amt').innerHTML=money(cost(i));if(i&&$('dk'))$('dk').innerHTML=deckInfo(i)};
-$('v-site').oninput=e=>{const k=e.target.dataset.k;if(!k||e.target.tagName==='SELECT')return;P[k]=e.target.value;$('title').textContent=P.name;save();light()};
+$('v-site').oninput=e=>{const k=e.target.dataset.k;if(!k||e.target.tagName==='SELECT')return;P[k]=e.target.value;if(k==='name')delete P.autoName;$('title').textContent=P.name;save();light()};
 $('v-site').onchange=async e=>{const k=e.target.dataset.k;if(!k||e.target.tagName!=='SELECT')return;
  if(k==='drawing'){if(await moveBase(e.target.value))return render();if(P.items.some(i=>i.pts.length)){toast('Remove the plants and shapes first: one of these isn’t on the national grid, so they can’t be moved across');return renderSite()}}
  P[k]=e.target.value;if(k==='drawing'){delete P.ffl;delete P.ask;delete P.sheet}save();if(k==='drawing'){cancelDraw();await base()}if(k==='zone')await tryPrices();render()};
@@ -535,7 +559,7 @@ let arm=0;
 $('v-site').onclick=async e=>{
  if(e.target.id==='find'){let r;try{r=await (await fetch('https://api.postcodes.io/postcodes/'+encodeURIComponent(P.postcode.replace(/\s/g,'')))).json()}catch(x){return toast('Search needs signal')}
   if(!r.result||r.result.latitude==null)return toast('Postcode not found');
-  P.site=[r.result.latitude,r.result.longitude];const z=ctx&&CALC.zoneAt(P.site,ctx.zones);if(z){P.zone=z.id;toast('Zone set to '+z.name);await tryPrices()}save();if(!P.drawing)map.setView(P.site,19);render()}
+  P.site=[r.result.latitude,r.result.longitude];if(P.name===P.autoName){P.name=P.autoName=r.result.postcode||P.postcode.trim().toUpperCase();$('title').textContent=P.name}const z=ctx&&CALC.zoneAt(P.site,ctx.zones);if(z){P.zone=z.id;toast('Zone set to '+z.name);await tryPrices()}save();if(!P.drawing)map.setView(P.site,19);render()}
  if(e.target.id==='delP'){if(Date.now()-arm>3000){arm=Date.now();return toast('Tap Delete survey again to confirm')}P.deleted=true;save();$('back').click()}};
 
 const money=c=>`<p class="total">${c.noTree?`<span class="need">${TREE}</span>`:c.noPrice?'<span class="need">Needs a price</span>':c.amount==null?`<span class="need">Needs a size${see()?' or price':''}</span>`:seen(c.amount)+(c.maint&&see()?' a visit':'')}</p>${c.maint&&c.amount&&see()?(y=>`<p class="r"><b>${gbp(y.month)} a month</b>, ${gbp(y.year)} a year</p>`)(perYear(c.amount,c.maint.n)):''}<p class="note r">${esc(c.qty)} ${esc(c.unit)}${!see()?'':vat()>1?', including VAT':', ex VAT'}</p>`;
@@ -544,7 +568,7 @@ let changing=''; // the work item whose type is being chosen again. It keeps its
 const priceBox=i=>`<div class="card"><label for="newPrice">Your price, ex VAT (£ per ${esc({m2:'m²',m:'metre',each:'one'}[prices[i.code].unit]||prices[i.code].unit)})</label><div class="row"><input id="newPrice" ${N} style="flex:1"><button class="btn pri" type="button" data-do="setPrice">Save price</button></div><p class="note">Saved to your pricing page and used in every survey.${P.zone?' This survey’s zone % is added on top.':''}</p></div>`;
 async function setPrice(i,b){const v=+$('newPrice').value;if(!(v>0))return toast('Type a price first');if(!navigator.onLine)return toast('Saving a price needs signal');b.disabled=true;
  try{if(!need(await sb.from('custom_items').update({price:CALC.p2(v)}).eq('id',i.code.slice(2)).select('id')).length)throw new Error('this item isn’t on your pricing page any more');
-  toast('Price saved')}catch(x){b.disabled=false;return toast('Not saved: '+x.message)}
+  toast('Price saved')}catch(x){b.disabled=false;return toast('Not saved: '+plain(x))}
  await tryPrices();render()}
 // + Work: 1 shape, 2 work type, 3 item
 const big=(a,t,n='')=>`<button class="item" type="button" ${a}><span><b>${esc(t)}</b>${n?`<br><span class="note">${esc(n)}</span>`:''}</span><b>›</b></button>`;
@@ -625,7 +649,7 @@ async function identify(i,f){if(!f)return;if(!sess||!navigator.onLine)return toa
  try{const im=await createImageBitmap(f),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
   const r=await sb.functions.invoke('plant-id',{body:{images:[c.toDataURL('image/jpeg',.82)],organs:['auto']}});if(r.error)throw new Error('Plant ID didn’t answer, try again');if(sel!==i.id||!$('pres'))return;
   $('pres').innerHTML=((r.data.results||[]).slice(0,3).map(x=>plantRow({name:x.name,common:(x.common||[]).join(', ')},x.score+'%')).join('')||'<p>No confident match. Try a closer photo.</p>')+'<p class="note">Plant identification by Pl@ntNet.</p>'}
- catch(x){if($('pres'))$('pres').textContent=x.message}}
+ catch(x){if($('pres'))$('pres').textContent=plain(x).replace(/^./,c=>c.toUpperCase())}}
 
 // ---------- quote and schedule of works
 const byStage=(lines,row)=>STAGES.map((s,n)=>{const l=lines.filter(x=>x.stage===n);return l.length?row(s,l):''}).join('');
@@ -667,8 +691,8 @@ function printQuote(r){const d=r.data;print(`<h2>${d.final?'Final quote':'Quote'
 $('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return printQuote(issued[b.dataset.q]);const g=e.target.closest('[data-go]');if(g){cancelDraw();sel=g.dataset.go;tab('items');render();$('v-items').scrollTop=0;return}const pdf=e.target.dataset.pdf;
  const A=e.target.dataset.acc;if(A!=null){acc={n:+A,date:'',start:'',mins:60};renderQuote();$('v-quote').scrollTop=0;return}
  if(e.target.id==='shut'){acc=null;return renderQuote()}
- if(e.target.id==='addJobs'||e.target.id==='noJobs'){e.target.disabled=true;try{toast(await addJobs(e.target.id==='noJobs'));acc=null}catch(x){toast('Not changed: '+x.message)}return renderQuote()}
- if(pdf){const r=issued[pdf];return give(await TOPO.quotePDF(r.data,new Date(r.issued_at).toLocaleDateString('en-GB'),STAGES),`${(r.data.name.replace(/[^\w\- ]+/g,'')||'Site')} quote.pdf`).catch(x=>toast('Not saved: '+x.message))}
+ if(e.target.id==='addJobs'||e.target.id==='noJobs'){e.target.disabled=true;try{toast(await addJobs(e.target.id==='noJobs'));acc=null}catch(x){toast('Not changed: '+plain(x))}return renderQuote()}
+ if(pdf){const r=issued[pdf];return give(await TOPO.quotePDF(r.data,new Date(r.issued_at).toLocaleDateString('en-GB'),STAGES),`${(r.data.name.replace(/[^\w\- ]+/g,'')||'Site')} quote.pdf`).catch(x=>toast('Not saved: '+plain(x)))}
  if(e.target.id==='noCheck'){check=null;return renderQuote()}
  if(e.target.id==='check'){e.target.disabled=true;try{if(navigator.onLine){ctx=need(await sb.rpc('pricing_context'));await getPrices()}}catch(x){toast('Using the prices already on this device')}check=0;renderQuote();$('v-quote').scrollTop=0;return}
  if(e.target.id!=='issue')return;e.target.disabled=true;const id=P.id;
@@ -676,7 +700,7 @@ $('v-quote').onclick=async e=>{const b=e.target.closest('[data-q]');if(b)return 
   if(all().some(l=>l.noTree))throw new Error('enter the tree surgery price first');if(q.missing)throw new Error('some items still need a size or price');if(!q.lines.length&&!q.maint)throw new Error('nothing is priced yet');
   need(await sb.from('issued_quotes').insert({project_id:id,data:{...q,name:P.name,client:client(),type:P.type,footer:CALC.footer(ctx),levels:unsure(),zone:((ctx.zones.find(x=>x.id===P.zone)||{}).name)||'',final:issued.length>0}}));check=null;
   issued=need(await sb.from('issued_quotes').select('id,issued_at,data').eq('project_id',id).order('issued_at',{ascending:false}));toast('Quote issued')}
- catch(x){toast('Not issued: '+x.message)}renderQuote()};
+ catch(x){toast('Not issued: '+plain(x))}renderQuote()};
 
 $('v-quote').oninput=e=>{const k=e.target.dataset.a;if(k&&acc)acc[k]=e.target.value};
 $('v-quote').onchange=e=>{if(e.target.id==='checkWith'){check=+e.target.value;renderQuote()}};
@@ -704,7 +728,13 @@ function placing(){const w=waiting();if(!w)return;if(P.drawing&&!ppm)return toas
 function gardenRecord(rec){const c=customers.find(x=>x.id===P.client),p={...rec,customerId:P.client,customerName:c?c.name:P.name};LS.set('gp_cache',[p,...LS.get('gp_cache',[])]);LS.set('gp_queue',[...LS.get('gp_queue',[]),{op:'up',p}]);
  if(sess&&navigator.onLine)sb.from('garden_plants').upsert({id:p.id,customer_id:p.customerId,data:p,deleted:false,updated_by:p.by},{onConflict:'owner_id,id'}).then(r=>{if(!r.error)LS.set('gp_queue',LS.get('gp_queue',[]).filter(q=>!q.p||q.p.id!==p.id))},()=>{})}
 // Where the phone thinks it is: a guide only, the plant goes exactly where it's tapped
-let gw=null,gl=null;
+let gw=null,gl=null,me=false;
+// Find me: a blue dot where the phone is, and the map moves to it. GPS needs no signal.
+$('findMe').onclick=()=>{if(!P||!map)return;if(!navigator.geolocation)return toast('This phone can’t share its location');const c=map.getCenter();
+ if(P.drawing&&!LEVELS.isGrid(en([c.lat,c.lng])))return toast('This drawing isn’t on the national grid, so it can’t show where you are');
+ me=true;gpsOn();toast('Finding where you are…');
+ navigator.geolocation.getCurrentPosition(({coords:q})=>{if(!P||!map||!me)return;const ll=[q.latitude,q.longitude],p=P.drawing?back()(LEVELS.grid(ll)):ll;map.setView(p,P.drawing?map.getZoom():Math.max(map.getZoom(),19));$('toast').style.display='none'},
+  e=>toast(e.code===1?'Location is blocked for this page. In Chrome, tap the icon left of the web address, then Permissions, and allow Location.':'Couldn’t find you yet. Move into the open, wait a moment, and tap Find me again.'),{enableHighAccuracy:true,timeout:20000,maximumAge:10000})};
 function gpsOff(){if(gw!=null)navigator.geolocation.clearWatch(gw);if(gl)gl.remove();gw=gl=null}
 function gpsOn(){gpsOff();if(!navigator.geolocation)return;const c=map.getCenter(),grid=!P.drawing||LEVELS.isGrid(en([c.lat,c.lng]));if(!grid)return;const g=gl=L.layerGroup().addTo(map);
  gw=navigator.geolocation.watchPosition(({coords:q})=>{if(gl!==g)return;const ll=[q.latitude,q.longitude],p=P.drawing?back()(LEVELS.grid(ll)):ll,o={color:'#1a73e8',interactive:false};g.clearLayers();
@@ -713,7 +743,7 @@ function gpsOn(){gpsOff();if(!navigator.geolocation)return;const c=map.getCenter
 // ---------- start
 home();
 sb.auth.getSession().then(({data,error})=>{sess=data.session;signedOut=!sess&&!error;
- if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;if(sess)PLANTS.load(sb);else if(signedOut)PLANTS.forget();LEVELS.start(sess?sb:null);if(sess)load().catch(x=>toast('Not up to date: '+x.message));offline()});
+ if(sess&&LS.get('sv_user','')!==sess.user.id){if(LS.get('sv_user',''))ctx=null;Object.keys(localStorage).filter(k=>k==='sv_ctx'||k.startsWith('sv_prices_')).forEach(k=>localStorage.removeItem(k));LS.set('sv_user',sess.user.id)}$('signin').hidden=!!sess;if(sess)PLANTS.load(sb);else if(signedOut)PLANTS.forget();LEVELS.start(sess?sb:null);if(sess)load().catch(x=>toast(/^no signal/.test(plain(x))?NOSIG:'Not up to date: '+plain(x)));offline()});
 addEventListener('online',()=>{near.k='';near().catch(()=>{});if(sess)load().catch(()=>{})});
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
