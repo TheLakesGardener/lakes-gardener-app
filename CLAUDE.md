@@ -209,6 +209,7 @@ The plant ID and offline stages planned for the week of 7 December come after th
 * "Prepare this site for offline": type a postcode before the visit and save that site's map position, levels, buildings, roads and an offline OS map background onto the phone.
 * Offline Cumbria postcode lookup using OS Code-Point Open.
 * An OS map background to fill blank satellite areas when offline.
+* GitHub history clean-up (F2), agreed 5 Dec 2026: next week, after the Sunday scheduling review, and only with Alan there. Make a full backup first (a complete copy of the repo, every branch and tag, kept off GitHub), and check that the backup opens before rewriting anything. Not before then.
 
 Earlier list:
 
@@ -269,7 +270,7 @@ Facts agreed 3 Dec 2026:
 
 Stages, in order (after the current feature work):
 * [ ] **F1. Licences:** Landscape Library permission for rates, Vectorworks licence for plant data, Pl@ntNet paid plan when selling to other firms. **Must fix before sale:** LibreDWG (Site Pack's DWG reader) has a GPL-3.0 licence. Replace it, or get proper advice first.
-* [ ] **F2. Code protection:** decide on a private repo and where the test site is hosted, and clean up the GitHub history (details in the private notes).
+* [ ] **F2. Code protection:** decide on a private repo and where the test site is hosted, and clean up the GitHub history (details in the private notes). History clean-up: next week, after the Sunday scheduling review, with Alan there and a full backup first (see "Next week" above).
 * [ ] **F3. Store-ready app:** Capacitor wrap, app icon, splash screen, offline working, camera, GPS and notifications checked on real phones.
 * [ ] **F4. Android:** install the build tools, Google Play developer account, then a closed test with 12 testers for 14 days.
 * [ ] **F5. iPhone:** Apple developer account, a Mac or cloud build, TestFlight test.
